@@ -14,6 +14,8 @@ USER root
 COPY requirements-dev.txt pytest.ini .env.example ./
 RUN pip install -r requirements-dev.txt
 COPY tests ./tests
+COPY tools ./tools
+COPY seed ./seed
 USER app
 CMD ["python", "-m", "pytest", "-v"]
 
