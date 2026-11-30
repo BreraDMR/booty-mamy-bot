@@ -34,7 +34,7 @@ def build_dispatcher(services: Services) -> Dispatcher:
     # Order matters: payments first (a payment must never be eaten by an admin's broadcast draft),
     # then admin (its filters let only admins in), the catch-all last
     menu, fallback = common.build_routers()
-    dp.include_router(purchase.build_router())
+    dp.include_router(purchase.build_router(services.settings.payment_provider))
     dp.include_router(admin.build_router(services.settings.admin_ids))
     dp.include_router(channel.build_router(services.settings.channel_id))
     dp.include_router(menu)

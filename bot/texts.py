@@ -92,6 +92,16 @@ STRIPE_CHECKOUT_DISCOUNT = (
 BTN_PAY_LINK = "Оплатить {price}"
 STRIPE_PRODUCT_NAME = "Курс Booty Mamy — {days} доступа"
 
+# PAYMENT_PROVIDER=test only: a fake payment for the test stand, no money moves
+TEST_CHECKOUT = (
+    "🧪 Тестовый режим: деньги не списываются\n"
+    "\n"
+    "Сумма заказа — <b>{price}</b>{discount}.\n"
+    "Нажми кнопку ниже — бот проведёт заказ так же, как настоящую оплату, и сразу откроет доступ."
+)
+TEST_CHECKOUT_DISCOUNT = " вместо {old_price}, скидка {percent}% по приглашению подруги 🎁"
+BTN_TEST_PAY = "💳 Оплатить (тест)"
+
 PAYMENT_WAITING = (
     "Ждём подтверждения оплаты от платёжной системы — обычно это меньше минуты. "
     "Как только оно придёт, бот сразу пришлёт доступ."

@@ -29,8 +29,8 @@ class Settings(BaseSettings):
     referral_discount_percent: int = 10
     referral_bonus_days: int = 7
 
-    # Payments: "stars" (Telegram Stars, XTR) or "stripe" (card, CZK)
-    payment_provider: Literal["stars", "stripe"] = "stripe"
+    # Payments: "stars" (Telegram Stars, XTR), "stripe" (card, CZK) or "test" (fake payments for a test stand, CZK)
+    payment_provider: Literal["stars", "stripe", "test"] = "stripe"
     price_czk: int = 990  # whole crowns
     stars_price: int = 0  # price in Stars, must be set when payment_provider=stars
     stripe_secret_key: SecretStr | None = None
@@ -80,5 +80,9 @@ class Settings(BaseSettings):
 
     @property
     def base_price(self) -> int:
-        """Price in the provider's unit: crowns for Stripe, Stars for Telegram."""
-        return self.price_czk if self.payment_provider == "stripe" else self.stars_price
+        """Price in the provider's unit: crowns for Stripe and test mode, Stars for Telegram."""
+        return self.stars_price if self.payment_provider == "stars" else self.price_czk
+
+    @property
+    def currency(self) -> str:
+        return "XTR" if self.payment_provider == "stars" else "CZK"

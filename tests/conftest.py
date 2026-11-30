@@ -169,3 +169,11 @@ async def stripe_bot(clock):
     await h.start()
     yield h
     await h.stop()
+
+
+@pytest.fixture
+async def fake_pay(clock):
+    h = Harness(make_settings("test"), clock)
+    await h.start()
+    yield h
+    await h.stop()

@@ -33,9 +33,22 @@ ADMIN_COMMANDS = USER_COMMANDS + [
 ]
 
 
+def warn_if_test_payments(settings: Settings) -> bool:
+    """Test mode gives access without money. Make it loud, so nobody runs a real bot like that."""
+    if settings.payment_provider != "test":
+        return False
+    for _ in range(3):
+        log.warning(
+            "PAYMENT_PROVIDER=test: purchases are FAKE, access is given for free with the test button. "
+            "Only for a test stand - switch to stars or stripe before real users come."
+        )
+    return True
+
+
 async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     settings = Settings()
+    warn_if_test_payments(settings)
 
     db = Database(settings.database_path)
     await db.connect()

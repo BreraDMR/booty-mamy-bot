@@ -31,7 +31,7 @@ CREATE INDEX IF NOT EXISTS users_access_end ON users (access_end);
 CREATE TABLE IF NOT EXISTS orders (
     id          TEXT PRIMARY KEY,
     user_id     INTEGER NOT NULL,
-    provider    TEXT NOT NULL,          -- stars | stripe
+    provider    TEXT NOT NULL,          -- stars | stripe | test
     amount      INTEGER NOT NULL,       -- whole crowns or Stars
     currency    TEXT NOT NULL,          -- CZK | XTR
     discounted  INTEGER NOT NULL DEFAULT 0,
@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS orders (
 CREATE TABLE IF NOT EXISTS payments (
     id                  INTEGER PRIMARY KEY AUTOINCREMENT,
     provider            TEXT NOT NULL,
-    provider_payment_id TEXT NOT NULL UNIQUE,  -- telegram_payment_charge_id or Stripe session id
+    provider_payment_id TEXT NOT NULL UNIQUE,  -- telegram_payment_charge_id, Stripe session id or test-<uuid>
     order_id            TEXT,
     user_id             INTEGER NOT NULL,
     amount              INTEGER NOT NULL,

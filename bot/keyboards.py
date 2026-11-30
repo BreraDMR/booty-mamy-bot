@@ -20,6 +20,7 @@ CB_BUY_OPEN = "buy:open"
 CB_BUY_PAY = "buy:pay"  # "Перейти к оплате": checks if access is already active first
 CB_BUY_CONFIRM = "buy:confirm"  # straight to the checkout (Продлить, Повторить оплату)
 CB_REFERRAL = "ref:show"
+CB_TEST_PAY_PREFIX = "test:pay:"  # + order id, PAYMENT_PROVIDER=test only
 
 
 def _inline(*rows: list[Btn]) -> InlineKeyboardMarkup:
@@ -58,6 +59,11 @@ def already_active() -> InlineKeyboardMarkup:
 
 def pay_link(url: str, price: str) -> InlineKeyboardMarkup:
     return _inline([Btn(text=texts.BTN_PAY_LINK.format(price=price), url=url, style="success")])
+
+
+def test_pay(order_id: str) -> InlineKeyboardMarkup:
+    # Only ever built when PAYMENT_PROVIDER=test
+    return _inline([Btn(text=texts.BTN_TEST_PAY, callback_data=f"{CB_TEST_PAY_PREFIX}{order_id}", style="success")])
 
 
 def retry_payment() -> InlineKeyboardMarkup:

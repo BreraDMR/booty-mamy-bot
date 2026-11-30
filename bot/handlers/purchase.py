@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 
 from aiogram import F, Router
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import CallbackQuery, Message, PreCheckoutQuery
 
 from .. import keyboards, texts
@@ -67,10 +68,27 @@ async def on_successful_payment(message: Message, services: Services):
     )
 
 
-def build_router() -> Router:
+async def cb_test_pay(callback: CallbackQuery, services: Services):
+    order_id = callback.data.removeprefix(keyboards.CB_TEST_PAY_PREFIX)
+    if not await services.pay_test_order(order_id, callback.from_user.id):
+        await callback.answer(texts.STALE_BUTTON)
+        return
+    await callback.answer()
+    # Take the button away so nobody keeps tapping it. Not a big deal if Telegram refuses.
+    if isinstance(callback.message, Message):
+        try:
+            await callback.message.edit_reply_markup(reply_markup=None)
+        except TelegramBadRequest:
+            pass
+
+
+def build_router(payment_provider: str) -> Router:
     router = Router(name="purchase")
     router.callback_query.register(cb_go_to_payment, F.data == keyboards.CB_BUY_PAY)
     router.callback_query.register(cb_confirm, F.data == keyboards.CB_BUY_CONFIRM)
+    if payment_provider == "test":
+        # In stars/stripe mode this handler doesn't exist at all, crafted callbacks hit the fallback
+        router.callback_query.register(cb_test_pay, F.data.startswith(keyboards.CB_TEST_PAY_PREFIX))
     router.pre_checkout_query.register(on_pre_checkout)
     router.message.register(on_successful_payment, F.successful_payment)
     return router

@@ -10,6 +10,7 @@ import asyncio
 import html
 import logging
 import secrets
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Callable
@@ -47,7 +48,10 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 INVITE_LINK_KEY = "channel_invite_link:{channel_id}"
-CURRENCY = {"stars": "XTR", "stripe": "CZK"}
+CURRENCY = {"stars": "XTR", "stripe": "CZK", "test": "CZK"}
+PROVIDER_NAMES = {"stars": "Stars", "stripe": "Stripe", "test": "Тест"}
+# Test payment ids are derived from the order id, so a double tap can't pay one order twice
+TEST_PAYMENT_NAMESPACE = uuid.UUID("6f1d3c52-8a51-4d1e-9c55-5b0a7f3e2d11")
 
 
 @dataclass
@@ -213,12 +217,42 @@ class Services:
             text = texts.STRIPE_CHECKOUT.format(price=price)
         await self.bot.send_message(chat_id, text, reply_markup=keyboards.pay_link(url, price))
 
+    async def send_test_checkout(self, chat_id: int, order: Order) -> None:
+        """PAYMENT_PROVIDER=test: same order as a real one, but a button instead of an invoice."""
+        discount = ""
+        if order.discounted:
+            discount = texts.TEST_CHECKOUT_DISCOUNT.format(
+                old_price=self.money(self.settings.base_price, order.currency),
+                percent=self.settings.referral_discount_percent,
+            )
+        text = texts.TEST_CHECKOUT.format(price=self.money(order.amount, order.currency), discount=discount)
+        await self.bot.send_message(chat_id, text, reply_markup=keyboards.test_pay(order.id))
+
     async def start_checkout(self, user: User) -> None:
         order = await self.create_order(user)
         if order.provider == "stars":
             await self.send_stars_invoice(user.id, order)
+        elif order.provider == "test":
+            await self.send_test_checkout(user.id, order)
         else:
             await self.send_stripe_checkout(user.id, order)
+
+    async def pay_test_order(self, order_id: str, user_id: int) -> bool:
+        """The "Оплатить (тест)" button. Goes through apply_payment like a real confirmation.
+
+        Returns False for anything that isn't this user's own test order, so the caller
+        can show the stale-button toast. Never does anything outside PAYMENT_PROVIDER=test.
+        """
+        if self.settings.payment_provider != "test":
+            return False
+        order = await self.db.get_order(order_id)
+        if order is None or order.provider != "test" or order.user_id != user_id:
+            return False
+        if order.status == "paid":
+            return True  # second tap on the same button, access is already there
+        payment_id = f"test-{uuid.uuid5(TEST_PAYMENT_NAMESPACE, order.id)}"
+        await self.apply_payment("test", payment_id, order.id, user_id, order.amount, order.currency)
+        return True
 
     async def check_pre_checkout(self, user_id: int, payload: str, currency: str, total: int) -> bool:
         """Stars: Telegram asks "can I charge?" - only for our own unpaid order with the right price."""
@@ -291,7 +325,7 @@ class Services:
             texts.ADMIN_NEW_PAYMENT.format(
                 who=self.who(user, user_id),
                 amount=self.money(amount, currency),
-                provider="Stars" if provider == "stars" else "Stripe",
+                provider=PROVIDER_NAMES.get(provider, provider),
                 discount=texts.ADMIN_NEW_PAYMENT_DISCOUNT if order.discounted else "",
                 end=self.date(access.end),
             )

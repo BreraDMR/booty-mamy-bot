@@ -67,8 +67,7 @@ def welcome_text(services: Services) -> str:
 
 def buy_text(services: Services) -> str:
     s = services.settings
-    currency = "CZK" if s.payment_provider == "stripe" else "XTR"
-    return texts.BUY_COURSE.format(price=services.money(s.base_price, currency))
+    return texts.BUY_COURSE.format(price=services.money(s.base_price, s.currency))
 
 
 async def profile_screen(services: Services, user: User) -> tuple[str, InlineKeyboardMarkup]:
