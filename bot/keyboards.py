@@ -86,9 +86,11 @@ def profile_active(channel_link: str, support: str) -> InlineKeyboardMarkup:
     )
 
 
-def profile_inactive(support: str) -> InlineKeyboardMarkup:
+def profile_inactive(support: str, renewal: bool = False) -> InlineKeyboardMarkup:
+    # Paid before -> "Продлить доступ" (550 Kč), otherwise the first purchase
+    label = texts.BTN_RENEW if renewal else texts.BTN_BUY
     return _inline(
-        [Btn(text=texts.BTN_BUY, callback_data=CB_BUY_OPEN, style="primary")],
+        [Btn(text=label, callback_data=CB_BUY_OPEN, style="primary")],
         [Btn(text=texts.BTN_SUPPORT, url=support_url(support))],
     )
 

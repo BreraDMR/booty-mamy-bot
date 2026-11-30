@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import io
 import re
 from datetime import timedelta
 from types import SimpleNamespace
@@ -22,8 +21,7 @@ from aiogram.methods import (
     SendPhoto,
     UnbanChatMember,
 )
-from aiogram.types import BufferedInputFile, FSInputFile, ReplyKeyboardMarkup
-from PIL import Image
+from aiogram.types import FSInputFile, ReplyKeyboardMarkup
 
 from bot import texts
 
@@ -64,7 +62,15 @@ CLIENT_BUY = """Твой курс:
 ✔️Роллер
 ✔️Фитнес-резинки
 ✔️Пилатес-мяч
-💵 990 Kc"""
+💵 990 Kč"""
+
+RENEW_BUY = """<b>Продление доступа к курсу Booty Mamy</b> 🫶
+
+✔️30 дней доступа к тренировкам
+✔️Все 20 мини-комплексов в закрытом Telegram-канале
+✔️Если доступ ещё активен — дни добавятся к текущей дате окончания, ничего не сгорит
+
+💵 280 ⭐"""
 
 CLIENT_SUCCESS = """🥳Доступ к курсу Booty Mamy успешно оформлен
 Период: 37 дней
@@ -73,13 +79,13 @@ CLIENT_SUCCESS = """🥳Доступ к курсу Booty Mamy успешно о�
 🫰🏻Нажми на кнопку ниже, чтобы перейти в канал с тренировками"""
 
 CLIENT_PROFILE_ACTIVE_LINES = [
-    "Твой профиль Booty Mamy",
+    "👤 Твой профиль Booty Mamy",
     "Информация о курсе",
-    "Дата начала: {start}",
-    "Дата окончания: {end}",
-    "Статус доступа: Активен",
-    "До окончания доступа осталось: {days}",
-    "Твой курс: 20 мини-комплексов",
+    "📅 Дата начала: {start}",
+    "🏁 Дата окончания: {end}",
+    "✅ Статус доступа: Активен",
+    "⏳ До окончания доступа осталось: {days}",
+    "🏋️‍♀️ Твой курс: 20 мини-комплексов",
 ]
 
 
@@ -211,19 +217,14 @@ async def test_join_request_for_another_chat_is_ignored(stars):
 
 # --- profile -----------------------------------------------------------------------------------------
 
-def card_image(call) -> Image.Image:
-    assert isinstance(call, (SendPhoto, EditMessageMedia)), type(call).__name__
-    photo = call.photo if isinstance(call, SendPhoto) else call.media.media
-    assert isinstance(photo, BufferedInputFile)
-    return Image.open(io.BytesIO(photo.data))
-
-
 async def test_profile_inactive_for_new_user(stars):
     await stars.send_text(BUYER, "/start")
+    stars.session.clear()
     await stars.send_text(BUYER, "Мой профиль")
     msg = last_message(stars, BUYER)
-    assert card_image(msg.call).size == (1080, 1080)
-    assert "Статус: Не активен" in plain(msg.text)
+    # Owner's answers p.9: plain text with emoji and buttons, no picture
+    assert isinstance(msg.call, SendMessage) and not stars.session.of(SendPhoto)
+    assert "⛔️ Статус: Не активен" in plain(msg.text)
     assert "Доступ закончился" not in msg.text
     assert button_texts(msg.reply_markup) == ["Купить курс", "Поддержка"]
     assert button(msg.reply_markup, "Поддержка").url == "https://t.me/kseniamoloz"
@@ -234,25 +235,6 @@ async def test_profile_active_after_purchase(stars):
     await h.send_text(BUYER, "/start")
     await buy_with_stars(h, BUYER, "c1")
     h.clock.shift(days=2)
-    await h.send_text(BUYER, "/profile")
-    msg = last_message(h, BUYER)
-    # The card carries the details, the caption stays short
-    assert card_image(msg.call).size == (1080, 1080)
-    assert msg.text == "<b>Твой профиль Booty Mamy</b>\nДоступ активен до 30.12.2026 🫶"
-    assert button_texts(msg.reply_markup) == ["Перейти к тренировкам", "Пригласить друга −10%", "Поддержка"]
-    assert button(msg.reply_markup, "Перейти к тренировкам").url == INVITE_LINK
-
-
-async def test_profile_falls_back_to_client_text_when_drawing_fails(stars):
-    h = stars
-    await h.send_text(BUYER, "/start")
-    await buy_with_stars(h, BUYER, "c1")
-    h.clock.shift(days=2)
-
-    def broken(card):
-        raise OSError("font file is gone")
-
-    h.services.profile_renderer = broken
     h.session.clear()
     await h.send_text(BUYER, "/profile")
     msg = last_message(h, BUYER)
@@ -260,6 +242,7 @@ async def test_profile_falls_back_to_client_text_when_drawing_fails(stars):
     expected = "\n".join(CLIENT_PROFILE_ACTIVE_LINES).format(start="23.11.2026", end="30.12.2026", days="35 дней")
     assert plain(msg.text).replace("\n\n", "\n") == expected
     assert button_texts(msg.reply_markup) == ["Перейти к тренировкам", "Пригласить друга −10%", "Поддержка"]
+    assert button(msg.reply_markup, "Перейти к тренировкам").url == INVITE_LINK
 
 
 async def test_photo_navigation_edits_in_place(stars):
@@ -275,18 +258,18 @@ async def test_photo_navigation_edits_in_place(stars):
     # "Вернуться" from there: back to the buy cover, picture swapped in the same message
     await h.press(BUYER, "buy:open", message_text=warn.text, photo=True)
     back = last_message(h, BUYER)
-    stars_buy = CLIENT_BUY.replace("990 Kc", "500 ⭐")
+    stars_buy = RENEW_BUY  # she has paid once, so "Купить курс" is the renewal now
     assert isinstance(back.call, EditMessageMedia) and back.text == stars_buy
     # buy -> "Вернуться" -> welcome banner, same message
     await h.press(BUYER, "menu:home", message_text=CLIENT_BUY, photo=True)
     home = last_message(h, BUYER)
     assert isinstance(home.call, EditMessageMedia) and home.text == CLIENT_WELCOME
-    # profile card -> invite -> back: caption edit, then a freshly drawn card
-    await h.press(BUYER, "ref:show", message_text="profile", photo=True)
-    assert isinstance(last_message(h, BUYER).call, EditMessageCaption)
-    await h.press(BUYER, "profile:open", message_text="referral", photo=True)
-    card = last_message(h, BUYER)
-    assert isinstance(card.call, EditMessageMedia) and card_image(card.call).size == (1080, 1080)
+    # text profile -> invite -> back: both are text edits of the same message
+    await h.press(BUYER, "ref:show", message_text="profile")
+    assert isinstance(last_message(h, BUYER).call, EditMessageText)
+    await h.press(BUYER, "profile:open", message_text="referral")
+    profile = last_message(h, BUYER)
+    assert isinstance(profile.call, EditMessageText) and "Статус доступа: Активен" in profile.text
     assert not h.session.of(SendPhoto) and not h.session.of(SendMessage), "nothing new was sent"
 
 
@@ -320,6 +303,8 @@ async def test_expiry_kicks_with_ban_unban_and_messages(stars):
     profile = plain(last_message(h, BUYER).text)
     assert "Статус: Не активен" in profile
     assert "Доступ закончился: 22.11.2026" in profile
+    # She has paid before, so the profile offers the renewal
+    assert button_texts(last_message(h, BUYER).reply_markup) == ["Продлить доступ", "Поддержка"]
 
     # And the channel no longer lets her in
     await h.join_request(BUYER)
@@ -342,31 +327,37 @@ async def test_reminders_three_days_before_and_on_last_day(stars):
     sent = [c for c in h.session.of(SendMessage) if c.chat_id == BUYER]
     assert "через 3 дня" in sent[0].text and "30.12.2026" in sent[0].text
     assert "Сегодня" in sent[1].text
+    # Owner's answers p.6: both carry the renewal offer, 30 days for its own price
+    assert all("на 30 дней" in m.text and "280 ⭐" in m.text for m in sent)
     assert all(button_texts(m.reply_markup) == ["Продлить"] for m in sent)
 
 
 # --- p.58: paying again extends from the old end date -------------------------------------------------
 
-async def test_repeat_purchase_warns_and_extends_from_old_end(stars):
+async def test_repeat_purchase_is_a_renewal_from_old_end(stars):
     h = stars
     await h.send_text(BUYER, "/start")
-    await buy_with_stars(h, BUYER, "c1")  # until 30.12.2026
+    await buy_with_stars(h, BUYER, "c1")  # 37 days, until 30.12.2026
     h.clock.shift(days=10)
 
+    # Owner's answers p.5: paying again is the renewal - 30 days for its own price, no gift days
     await h.press(BUYER, "buy:pay")
     warn = last_message(h, BUYER)
-    assert "активен до <b>30.12.2026</b>" in warn.text and "до <b>05.02.2027</b>" in warn.text
+    assert "активен до <b>30.12.2026</b>" in warn.text and "до <b>29.01.2027</b>" in warn.text
+    assert "30 дней за 280 ⭐" in warn.text
     assert button_texts(warn.reply_markup) == ["Продлить", "Вернуться"]
 
     invoices_before = len(h.session.of(SendInvoice))
     await h.press(BUYER, "buy:confirm")
     invoice = h.session.of(SendInvoice)[-1]
     assert len(h.session.of(SendInvoice)) == invoices_before + 1
-    await h.pre_checkout(BUYER, invoice.payload, 500)
-    await h.stars_paid(BUYER, invoice.payload, 500, "c2")
+    assert invoice.prices[0].amount == 280 and "30 дней" in invoice.description
+    await h.pre_checkout(BUYER, invoice.payload, 280)
+    await h.stars_paid(BUYER, invoice.payload, 280, "c2")
 
     user = await h.db.get_user(BUYER)
-    assert h.services.date(user.access_end) == "05.02.2027"
+    assert h.services.date(user.access_end) == "29.01.2027"
+    assert any("Период: 30 дней" in t for t in h.session.texts_to(BUYER))
     assert h.services.date(user.access_start) == "23.11.2026"
 
 
@@ -406,7 +397,7 @@ async def test_referral_purchase_891_and_bonus_for_inviter(stripe_bot):
     checkout = h.stripe.sessions[-1]
     assert checkout["amount_czk"] == 891
     pay_msg = last_message(h, friend)
-    assert "891 Kc" in pay_msg.text and "990 Kc" in pay_msg.text
+    assert "891 Kč" in pay_msg.text and "990 Kč" in pay_msg.text
     assert pay_msg.reply_markup.inline_keyboard[0][0].url.startswith("https://checkout.stripe.test/")
 
     status, _ = await post_event(h, session_completed(checkout["order_id"], friend, 89100, "cs_friend"))
@@ -562,3 +553,43 @@ async def test_photo_send_failure_falls_back_to_text(stars):
     await h.send_text(BUYER, "/start")
     msg = last_message(h, BUYER)
     assert isinstance(msg.call, SendMessage) and msg.text == CLIENT_WELCOME
+
+
+# --- renewal for 550 Kč (owner's answers p.5-6) ------------------------------------------------------
+
+async def test_buy_screen_turns_into_renewal_after_the_first_payment(stripe_bot):
+    h = stripe_bot
+    await h.send_text(BUYER, "/start")
+    order = await h.services.create_order(await h.db.get_user(BUYER))
+    assert (order.amount, order.days) == (990, 37)
+    await h.services.apply_payment("stripe", "cs_first", order.id, BUYER, 990, "CZK")
+
+    await h.send_text(BUYER, "Купить курс")
+    msg = last_message(h, BUYER)
+    assert "Продление доступа" in msg.text and "30 дней доступа" in msg.text and msg.text.endswith("💵 550 Kč")
+
+    await h.press(BUYER, "buy:confirm")
+    checkout = h.stripe.sessions[-1]
+    assert checkout["amount_czk"] == 550 and "30 дней" in checkout["product_name"]
+    assert "<b>550 Kč</b> за 30 дней" in last_message(h, BUYER).text
+
+
+async def test_never_paid_user_with_granted_access_is_offered_the_full_course(stars):
+    # Access given by hand in the admin panel is not a purchase: no 550 for her
+    h = stars
+    await h.send_text(BUYER, "/start")
+    await h.send_text(ADMIN_ID, "/grant 501 5")
+    h.session.clear()
+    h.clock.shift(days=2, hours=1)
+    assert (await h.services.run_tick())["reminded"] == 1
+    reminder = [c for c in h.session.of(SendMessage) if c.chat_id == BUYER][-1]
+    assert "на 37 дней" in reminder.text and "500 ⭐" in reminder.text
+
+
+async def test_info_has_renewal_and_refund_rules(stripe_bot):
+    h = stripe_bot
+    await h.send_text(BUYER, "Информация")
+    text = last_message(h, BUYER).text
+    assert "37 дней с момента оплаты" in text
+    assert "Продление — 30 дней за 550 Kč" in text
+    assert "Возврат оплаты не предусмотрен" in text and "@kseniamoloz" in text

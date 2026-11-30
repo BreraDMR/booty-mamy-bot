@@ -11,13 +11,11 @@ that's the cheap way to get smooth edges out of Pillow.
 from __future__ import annotations
 
 import io
-from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from . import texts
 
 ASSETS = Path(__file__).parent / "assets"
 FONT_PATH = ASSETS / "fonts" / "Manrope-Variable.ttf"
@@ -206,79 +204,6 @@ def background(width: int, height: int, glows: list[tuple[float, float, float, t
         layer = layer.filter(ImageFilter.GaussianBlur(r * 0.6))
         img = Image.alpha_composite(img.convert("RGBA"), layer).convert("RGB")
     return img.resize((width, height), Image.BICUBIC)
-
-
-# --- profile card (drawn per user) -------------------------------------------------------------
-
-PROFILE_SIZE = (1080, 1080)
-
-
-@dataclass
-class ProfileCard:
-    active: bool
-    start: str | None = None  # dates already formatted as DD.MM.YYYY
-    end: str | None = None
-    days_left: str | None = None  # "35 дней"
-    ended: str | None = None  # inactive and there was access before: when it ended
-
-
-def render_profile_card(card: ProfileCard) -> bytes:
-    """The "Мой профиль" screen as a picture, like the owner's mock-up. Returns JPEG bytes."""
-    W, H = PROFILE_SIZE
-    c = Canvas(W, H, background(W, H, [(0.92, 0.04, 0.45, BERRY2, 150), (0.0, 1.0, 0.35, BERRY, 70)]))
-    m = 64
-
-    c.pill(m, m, texts.CARD_BRAND, 26, PINK, DARK)
-    c.text(m, 222, texts.CARD_TITLE, 76, 800, WHITE)
-
-    top = 268
-    c.rect(m, top, W - 2 * m, H - top - m, 40, CARD)
-    c.text(m + 48, top + 72, texts.CARD_SECTION, 34, 700, PINK_TEXT)
-
-    rows: list[tuple[str, str, str | tuple]] = []
-    if card.active:
-        rows = [
-            ("calendar", texts.CARD_START, card.start or "—"),
-            ("calendar_end", texts.CARD_END, card.end or "—"),
-            ("status", texts.CARD_STATUS, ("pill", texts.CARD_ACTIVE, GREEN_BG, GREEN_TEXT)),
-            ("hourglass", texts.CARD_LEFT, card.days_left or "—"),
-            ("kettlebell", texts.CARD_COURSE, texts.CARD_COURSE_VALUE),
-        ]
-    else:
-        rows = [("status", texts.CARD_STATUS, ("pill", texts.CARD_INACTIVE, OFF_BG, OFF_TEXT))]
-        if card.ended:
-            rows.append(("calendar_end", texts.CARD_ENDED, card.ended))
-        rows.append(("kettlebell", texts.CARD_COURSE, texts.CARD_COURSE_VALUE))
-
-    y = top + 118
-    row_h = 118
-    x_icon = m + 48 + 38
-    x_text = m + 48 + 100
-    for i, (icon, label, value) in enumerate(rows):
-        cy = y + row_h / 2
-        c.circle(x_icon, cy, 38, fill=PLUM_BTN)
-        c.icon(icon, x_icon, cy, 38)
-        c.text(x_text, cy - 10, label, 27, 500, PINK_TEXT)
-        if isinstance(value, tuple):
-            _, word, bg, fg = value
-            c.pill(x_text, cy + 4, word, 26, bg, fg, height=46, pad_x=22)
-        else:
-            c.text(x_text, cy + 38, value, 40, 800, WHITE)
-        if i < len(rows) - 1:
-            c.line([(x_text, y + row_h), (W - m - 48, y + row_h)], LINE, 1.5)
-        y += row_h
-
-    if not card.active:
-        # Fill the empty part of the card with the way back in
-        box_y = y + 36
-        box_h = H - m - 40 - box_y
-        c.rect(m + 40, box_y, W - 2 * m - 80, box_h, 32, BERRY)
-        lines = c.wrap(texts.CARD_INACTIVE_HINT, 34, 700, W - 2 * m - 80 - 96)
-        ty = box_y + box_h / 2 - (len(lines) - 1) * 24
-        for line in lines:
-            c.text(W / 2, ty, line, 34, 700, WHITE, anchor="mm")
-            ty += 48
-    return c.jpeg()
 
 
 # --- static pictures (tools/make_assets.py) ---------------------------------------------------

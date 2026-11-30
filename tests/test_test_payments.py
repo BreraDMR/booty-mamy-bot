@@ -24,13 +24,13 @@ async def test_test_checkout_goes_through_the_order_and_gives_access_once(fake_p
     h = fake_pay
     await h.send_text(BUYER, "/start")
     await h.send_text(BUYER, "Купить курс")
-    assert last_message(h, BUYER).text.endswith("💵 990 Kc")
+    assert last_message(h, BUYER).text.endswith("💵 990 Kč")
 
     await h.press(BUYER, "buy:pay")
     assert not h.session.of(SendInvoice), "no real invoice in test mode"
     msg, btn = pay_button(h, BUYER)
     assert msg.text.startswith("🧪 Тестовый режим: деньги не списываются")
-    assert "<b>990 Kc</b>" in msg.text
+    assert "<b>990 Kč</b>" in msg.text
     assert not (await h.db.get_user(BUYER)).access.is_active(h.clock()), "no access before the tap"
 
     # The order was made on the server before the button appeared
@@ -44,7 +44,7 @@ async def test_test_checkout_goes_through_the_order_and_gives_access_once(fake_p
     success = [c for c in h.session.of(SendMessage) if c.chat_id == BUYER][-1]
     assert success.text == CLIENT_SUCCESS.format(end="30.12.2026")
     assert button(success.reply_markup, "Перейти в телеграм-канал").url == INVITE_LINK
-    assert any("Новая оплата" in t and "990 Kc (Тест)" in t for t in h.session.texts_to(ADMIN_ID))
+    assert any("Новая оплата" in t and "990 Kč (Тест)" in t for t in h.session.texts_to(ADMIN_ID))
     assert h.session.of(EditMessageReplyMarkup), "the test button is taken away after paying"
     assert (await h.db.get_order(order_id)).status == "paid"
 
@@ -87,7 +87,7 @@ async def test_referral_discount_works_in_test_mode(fake_pay):
     await h.send_text(friend, "/start ref_700")
     await h.press(friend, "buy:pay")
     msg, btn = pay_button(h, friend)
-    assert "<b>891 Kc</b> вместо 990 Kc, скидка 10%" in msg.text
+    assert "<b>891 Kč</b> вместо 990 Kč, скидка 10%" in msg.text
     await h.press(friend, btn.callback_data)
     assert (await h.db.get_user(friend)).access.is_active(h.clock())
     assert ((await h.db.get_user(inviter)).access_end - end_before).days == 7

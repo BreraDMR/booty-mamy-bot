@@ -74,11 +74,23 @@ BUY_COURSE = (
     "✔️Пилатес-мяч\n"
     "💵 {price}"
 )
+
+# --- "Купить курс" for someone who has paid before: renewal 550 Kc / 30 days (owner's answers p.5-6) ---
+
+RENEW_COURSE = (
+    "<b>Продление доступа к курсу Booty Mamy</b> 🫶\n"
+    "\n"
+    "✔️{days} доступа к тренировкам\n"
+    "✔️Все 20 мини-комплексов в закрытом Telegram-канале\n"
+    "✔️Если доступ ещё активен — дни добавятся к текущей дате окончания, ничего не сгорит\n"
+    "\n"
+    "💵 {price}"
+)
 BTN_GO_TO_PAYMENT = "Перейти к оплате"
 BTN_BACK = "Вернуться"
 
-# How a price is written. Kc without the hacek is how the owner wrote it - ask her before changing.
-PRICE_CZK = "{amount} Kc"
+# How a price is written. The owner confirmed "Kč" with the hacek (answers 30.11, p.12)
+PRICE_CZK = "{amount} Kč"
 PRICE_STARS = "{amount} ⭐"
 
 # --- Already active, buying again extends ------------------------------------------------------
@@ -86,7 +98,8 @@ PRICE_STARS = "{amount} ⭐"
 ALREADY_ACTIVE = (
     "Твой доступ к курсу активен до <b>{end}</b>.\n"
     "\n"
-    "Новая покупка продлит его до <b>{new_end}</b> — дни добавятся к текущей дате окончания, ничего не сгорит."
+    "Продление — {days} за {price}. Доступ продлится до <b>{new_end}</b>: "
+    "дни добавятся к текущей дате окончания, ничего не сгорит."
 )
 BTN_EXTEND = "Продлить"
 
@@ -98,7 +111,7 @@ INVOICE_DESCRIPTION_DISCOUNT = "{days} доступа к тренировкам 
 INVOICE_LABEL = "Доступ на {days}"
 
 STRIPE_CHECKOUT = (
-    "Оплата картой — <b>{price}</b>\n"
+    "Оплата картой — <b>{price}</b> за {days} доступа\n"
     "\n"
     "Нажми кнопку ниже: откроется защищённая страница оплаты. "
     "Доступ придёт сюда автоматически, как только платёж подтвердится."
@@ -116,7 +129,7 @@ STRIPE_PRODUCT_NAME = "Курс Booty Mamy — {days} доступа"
 TEST_CHECKOUT = (
     "🧪 Тестовый режим: деньги не списываются\n"
     "\n"
-    "Сумма заказа — <b>{price}</b>{discount}.\n"
+    "Сумма заказа — <b>{price}</b>{discount}, доступ на {days}.\n"
     "Нажми кнопку ниже — бот проведёт заказ так же, как настоящую оплату, и сразу откроет доступ."
 )
 TEST_CHECKOUT_DISCOUNT = " вместо {old_price}, скидка {percent}% по приглашению подруги 🎁"
@@ -149,63 +162,51 @@ PAYMENT_SUCCESS = (
 )
 BTN_GO_TO_CHANNEL = "Перейти в телеграм-канал"
 
-# --- Profile: client text (bold added to the headings, words unchanged) -----------------------------
+# --- Profile: client text with emoji, a text message with buttons (owner's answers p.9, variant a) ---
 
 PROFILE_ACTIVE = (
-    "<b>Твой профиль Booty Mamy</b>\n"
+    "👤 <b>Твой профиль Booty Mamy</b>\n"
     "\n"
     "<b>Информация о курсе</b>\n"
-    "Дата начала: {start}\n"
-    "Дата окончания: {end}\n"
-    "Статус доступа: Активен\n"
-    "До окончания доступа осталось: {days_left}\n"
-    "Твой курс: 20 мини-комплексов"
+    "📅 Дата начала: {start}\n"
+    "🏁 Дата окончания: {end}\n"
+    "✅ Статус доступа: Активен\n"
+    "⏳ До окончания доступа осталось: {days_left}\n"
+    "🏋️‍♀️ Твой курс: 20 мини-комплексов"
 )
 PROFILE_INACTIVE = (
-    "<b>Твой профиль Booty Mamy</b>\n"
+    "👤 <b>Твой профиль Booty Mamy</b>\n"
     "\n"
-    "Статус: Не активен"
+    "⛔️ Статус: Не активен"
 )
 # Added under PROFILE_INACTIVE when there was access before (TZ p.11)
-PROFILE_ENDED_LINE = "\nДоступ закончился: {end}"
-# The profile is a picture drawn by the bot (bot/branding.py). These are the words on it,
-# the same as in the client text above. The caption under the picture is short.
-PROFILE_CAPTION_ACTIVE = "<b>Твой профиль Booty Mamy</b>\nДоступ активен до {end} 🫶"
-CARD_BRAND = "Booty Mamy"
-CARD_TITLE = "Твой профиль"
-CARD_SECTION = "Информация о курсе"
-CARD_START = "Дата начала"
-CARD_END = "Дата окончания"
-CARD_STATUS = "Статус доступа"
-CARD_ACTIVE = "Активен"
-CARD_INACTIVE = "Не активен"
-CARD_LEFT = "До окончания доступа осталось"
-CARD_COURSE = "Твой курс"
-CARD_COURSE_VALUE = "20 мини-комплексов"
-CARD_ENDED = "Доступ закончился"
-CARD_INACTIVE_HINT = "Нажми «Купить курс» — доступ к тренировкам откроется сразу после оплаты"
+PROFILE_ENDED_LINE = "\n🏁 Доступ закончился: {end}"
 BTN_TRAININGS = "Перейти к тренировкам"
 BTN_INVITE = "Пригласить друга −10%"
 BTN_SUPPORT = "Поддержка"
+BTN_RENEW = "Продлить доступ"
 
-# --- Information --------------------------------------------------------------------------------
-# TZ p.12: the owner sends the final text. Until then: the description + refund rules placeholder.
+# --- Information ------------------------------------------------------------------------------
+# Owner's answers p.13: course description with checkmarks, refund rules, link to the privacy policy.
+# Refunds (p.3): none, except technical problems, those go through support.
 
 INFO = (
     "<b>О курсе Booty Mamy</b>\n"
-    "\n"
-    "20 онлайн мини-комплексов упражнений по 10 минут для мышц живота и ягодиц, осанки и мобильности. "
-    "Видео лежат в закрытом Telegram-канале, тренироваться можно дома или в зале в удобное время.\n"
+    "✔️20 мини-комплексов по 10 минут\n"
+    "✔️Мышцы живота и ягодиц, осанка и мобильность\n"
+    "✔️Видео в закрытом Telegram-канале — тренируйся дома или в зале в удобное время\n"
     "\n"
     "<b>Доступ</b>\n"
-    "{days} с момента оплаты (30 дней + 7 в подарок). Вход в канал открывается автоматически после оплаты "
-    "и закрывается, когда срок заканчивается. Повторная оплата продлевает доступ от текущей даты окончания.\n"
+    "✔️{days} с момента оплаты: 30 дней + 7 в подарок\n"
+    "✔️Вход в канал открывается автоматически после оплаты и закрывается, когда срок заканчивается\n"
+    "✔️Продление — {renewal_days} за {renewal_price}, дни добавляются к текущей дате окончания\n"
     "\n"
     "<b>Возврат</b>\n"
-    "Правила возврата уточняются — по вопросам оплаты и возврата пиши в поддержку @{support}.\n"
+    "Возврат оплаты не предусмотрен. Если возникла техническая проблема с оплатой или доступом — "
+    "напиши в поддержку @{support}, решим.\n"
     "\n"
-    "Поддержка: @{support}\n"
-    "Инстаграм: @{instagram}"
+    "🫂Поддержка: @{support}\n"
+    "🖼️Инстаграм: @{instagram}"
 )
 BTN_PRIVACY = "Политика обработки данных"
 
@@ -235,20 +236,22 @@ REFERRAL_BONUS_GRANTED = (
 
 # --- Reminders and expiry ------------------------------------------------------------------------
 
+# Owner's answers p.6: 3 days before and on the last day, each with the renewal offer (30 days, 550 Kc).
+# {days} and {price} come from the person's actual offer, so someone who never paid isn't promised 550.
 REMIND_BEFORE = (
-    "⏳ Доступ к курсу Booty Mamy заканчивается <b>{end}</b> — через {days_left}.\n"
+    "⏳ Доступ к курсу Booty Mamy закроется <b>{end}</b> — через {days_left}.\n"
     "\n"
-    "Чтобы не прерывать тренировки, продли доступ: новые дни добавятся к текущей дате окончания."
+    "Продли доступ на {days} всего за <b>{price}</b> — новые дни добавятся к текущей дате окончания."
 )
 REMIND_TODAY = (
-    "⏳ Сегодня, <b>{end}</b>, последний день доступа к курсу Booty Mamy.\n"
+    "⏳ Сегодня, <b>{end}</b>, доступ к курсу Booty Mamy закрывается.\n"
     "\n"
-    "Продли доступ, чтобы остаться в канале с тренировками."
+    "Продли его на {days} всего за <b>{price}</b>, чтобы остаться в канале с тренировками."
 )
 ACCESS_EXPIRED = (
     "Доступ к курсу Booty Mamy закончился {end}, поэтому бот убрал тебя из канала с тренировками.\n"
     "\n"
-    "Вернуться можно в любой момент — после оплаты вход в канал откроется снова."
+    "Вернуться можно в любой момент: {days} за <b>{price}</b>, после оплаты вход в канал откроется снова."
 )
 BTN_EXTEND_ACCESS = "Продлить доступ"
 ACCESS_REVOKED = "Доступ к курсу Booty Mamy отключён. Если это ошибка — напиши в поддержку @{support}."

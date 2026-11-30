@@ -20,7 +20,6 @@ from aiogram.types import (
 )
 
 from .. import keyboards, texts
-from ..branding import ProfileCard
 from ..db import User
 from ..domain import days_left, parse_referrer
 from ..services import Services
@@ -58,12 +57,12 @@ class UserMiddleware(BaseMiddleware):
 class Screen:
     """One bot screen: text (or photo caption), buttons and maybe a picture.
 
-    photo is an asset file name from bot/assets ("welcome.jpg") or freshly drawn JPEG bytes.
+    photo is an asset file name from bot/assets ("welcome.jpg").
     """
 
     text: str
     markup: InlineKeyboardMarkup | ReplyKeyboardMarkup | None = None
-    photo: str | bytes | None = None
+    photo: str | None = None
 
 
 async def send_screen(bot, services: Services | None, chat_id: int, screen: Screen) -> None:
@@ -123,38 +122,43 @@ def welcome_screen(services: Services, markup=None) -> Screen:
     return Screen(services.t(texts.WELCOME), markup, WELCOME_PHOTO)
 
 
-def buy_screen(services: Services) -> Screen:
+async def buy_screen(services: Services, user: User) -> Screen:
+    """First purchase: her text with 990 Kč. Paid before: the renewal, 550 Kč for 30 days."""
     s = services.settings
-    return Screen(texts.BUY_COURSE.format(price=services.money(s.base_price, s.currency)), keyboards.buy(), BUY_PHOTO)
+    offer = await services.offer_for(user)
+    if offer.renewal:
+        text = texts.RENEW_COURSE.format(days=services.days(offer.days), price=services.money(offer.amount, s.currency))
+    else:
+        text = texts.BUY_COURSE.format(price=services.money(s.base_price, s.currency))
+    return Screen(text, keyboards.buy(), BUY_PHOTO)
 
 
 async def profile_screen(services: Services, user: User) -> Screen:
-    """The profile is a drawn card with a short caption (TZ p.14). If drawing fails, the old text profile."""
+    """The profile is a text message with emoji and buttons (owner's answers p.9, variant a)."""
     now = services.clock()
     support = services.settings.support_username
     if user.access.is_active(now):
-        start, end = services.date(user.access_start), services.date(user.access_end)
         left = services.days(days_left(user.access_end, now, services.tz))
-        card = ProfileCard(active=True, start=start, end=end, days_left=left)
-        caption = texts.PROFILE_CAPTION_ACTIVE.format(end=end)
-        fallback = texts.PROFILE_ACTIVE.format(start=start, end=end, days_left=left)
-        markup = keyboards.profile_active(await services.channel_link(), support)
-    else:
-        ended = services.date(user.access_end) if user.access_end is not None else None
-        card = ProfileCard(active=False, ended=ended)
-        caption = fallback = texts.PROFILE_INACTIVE + (texts.PROFILE_ENDED_LINE.format(end=ended) if ended else "")
-        markup = keyboards.profile_inactive(support)
-    picture = await services.render_profile(card)
-    if picture is None:
-        return Screen(fallback, markup)
-    return Screen(caption, markup, picture)
+        text = texts.PROFILE_ACTIVE.format(
+            start=services.date(user.access_start), end=services.date(user.access_end), days_left=left
+        )
+        return Screen(text, keyboards.profile_active(await services.channel_link(), support))
+    text = texts.PROFILE_INACTIVE
+    if user.access_end is not None:
+        text += texts.PROFILE_ENDED_LINE.format(end=services.date(user.access_end))
+    renewal = (await services.offer_for(user)).renewal
+    return Screen(text, keyboards.profile_inactive(support, renewal))
 
 
 def info_screen(services: Services) -> tuple[str, InlineKeyboardMarkup]:
     s = services.settings
-    return services.t(texts.INFO, days=services.days(s.access_days)), keyboards.info(
-        s.support_username, s.privacy_policy_url
+    text = services.t(
+        texts.INFO,
+        days=services.days(s.access_days),
+        renewal_days=services.days(s.renewal_days),
+        renewal_price=services.money(s.renewal_price, s.currency),
     )
+    return text, keyboards.info(s.support_username, s.privacy_policy_url)
 
 
 # --- commands and menu buttons -------------------------------------------------------------------
@@ -175,8 +179,8 @@ async def cmd_start(message: Message, command: CommandObject, state: FSMContext,
     await send_screen(message.bot, services, message.chat.id, welcome_screen(services, keyboards.main_menu()))
 
 
-async def show_buy(message: Message, services: Services):
-    await send_screen(message.bot, services, message.chat.id, buy_screen(services))
+async def show_buy(message: Message, services: Services, db_user: User):
+    await send_screen(message.bot, services, message.chat.id, await buy_screen(services, db_user))
 
 
 async def show_profile(message: Message, services: Services, db_user: User):
@@ -205,9 +209,9 @@ async def cb_home(callback: CallbackQuery, services: Services):
     await show_screen(callback, welcome_screen(services), services)
 
 
-async def cb_buy_open(callback: CallbackQuery, services: Services):
+async def cb_buy_open(callback: CallbackQuery, services: Services, db_user: User):
     await callback.answer()
-    await show_screen(callback, buy_screen(services), services)
+    await show_screen(callback, await buy_screen(services, db_user), services)
 
 
 async def cb_profile(callback: CallbackQuery, services: Services, db_user: User):
@@ -218,7 +222,6 @@ async def cb_profile(callback: CallbackQuery, services: Services, db_user: User)
 async def cb_referral(callback: CallbackQuery, services: Services):
     await callback.answer()
     text, markup = await services.referral_text(callback.from_user.id)
-    # Opened from the profile card: the card stays, the caption becomes the referral text
     await show_screen(callback, Screen(text, markup), services)
 
 
