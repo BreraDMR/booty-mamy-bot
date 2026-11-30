@@ -1,5 +1,10 @@
 # Booty Mamy bot
 
+[![tests](https://github.com/BreraDMR/booty-mamy-bot/actions/workflows/tests.yml/badge.svg)](https://github.com/BreraDMR/booty-mamy-bot/actions/workflows/tests.yml)
+![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
+![aiogram 3](https://img.shields.io/badge/aiogram-3.x-2ca5e0)
+![License: PolyForm Noncommercial](https://img.shields.io/badge/license-PolyForm%20NC%201.0-lightgrey)
+
 Telegram bot for the Booty Mamy fitness school. It sells the course (20 short workouts), takes the
 payment with Telegram Stars or Stripe, lets paying users into a private channel for 37 days
 (30 paid + 7 gift) and removes them when the access ends.
@@ -16,6 +21,8 @@ What it does:
 - Admin tools in the bot for `ADMIN_IDS`: stats, find a user, grant/extend/revoke, set an end date, broadcast with confirmation,
   a message about every new payment.
 - SQLite database, daily backup, everything runs in one process (bot + scheduler + Stripe webhook).
+
+The bot talks to its users in Russian on purpose (that's the audience); code, comments and docs are in English.
 
 All user-facing texts are in [`bot/texts.py`](bot/texts.py) — edit them there, no other code needs to change.
 UI choices made where the spec was silent are listed in [`docs/ui-decisions.md`](docs/ui-decisions.md).
@@ -153,3 +160,8 @@ What's covered:
    get the "доступ закончился" message, and the profile says "Не активен".
 6. Buy again → the end date is counted from the previous end date.
 7. Open the bot from another account via your referral link → the price is 891 Kc → after paying you get +7 days.
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE). You can read, learn from and run the code for noncommercial use.
+Commercial use needs a separate license, see the end of [LICENSE](LICENSE).
