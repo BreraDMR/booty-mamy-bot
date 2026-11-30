@@ -23,9 +23,9 @@ from aiogram.exceptions import (
     TelegramForbiddenError,
     TelegramRetryAfter,
 )
-from aiogram.types import InlineKeyboardMarkup, LabeledPrice
+from aiogram.types import BufferedInputFile, FSInputFile, InlineKeyboardMarkup, InputFile, LabeledPrice, Message
 
-from . import keyboards, texts
+from . import branding, keyboards, texts
 from .config import Settings
 from .db import Database, Order, User, to_db
 from .domain import (
@@ -78,6 +78,8 @@ class Services:
         self.tz = ZoneInfo(settings.timezone)
         self._bot_username: str | None = None
         self._channel_link: str | None = None
+        self._photo_ids: dict[str, str] = {}  # asset name -> Telegram file_id, so each file is uploaded once
+        self.profile_renderer: Callable[[branding.ProfileCard], bytes] = branding.render_profile_card
 
     # --- small helpers ------------------------------------------------------------------------
 
@@ -97,6 +99,26 @@ class Services:
         return template.format(
             support=self.settings.support_username, instagram=self.settings.instagram_username, **kwargs
         )
+
+    # --- pictures -----------------------------------------------------------------------------
+
+    def photo_input(self, photo: str | bytes) -> InputFile | str:
+        """A brand asset (by file name) or a freshly drawn picture, ready for send_photo."""
+        if isinstance(photo, bytes):
+            return BufferedInputFile(photo, filename="profile.jpg")
+        return self._photo_ids.get(photo) or FSInputFile(branding.ASSETS / photo)
+
+    def remember_photo(self, photo: str | bytes, message: Message | bool | None) -> None:
+        if isinstance(photo, str) and isinstance(message, Message) and message.photo:
+            self._photo_ids[photo] = message.photo[-1].file_id
+
+    async def render_profile(self, card: branding.ProfileCard) -> bytes | None:
+        """Draw the profile card off the event loop. None if it failed - the caller falls back to text."""
+        try:
+            return await asyncio.to_thread(self.profile_renderer, card)
+        except Exception:
+            log.exception("profile card rendering failed, showing the text profile")
+            return None
 
     async def bot_username(self) -> str:
         if self._bot_username is None:

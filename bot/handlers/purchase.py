@@ -12,7 +12,7 @@ from .. import keyboards, texts
 from ..db import User
 from ..domain import extend_access
 from ..services import Services
-from .common import edit_or_send
+from .common import Screen, show_screen
 
 log = logging.getLogger(__name__)
 
@@ -24,7 +24,8 @@ async def cb_go_to_payment(callback: CallbackQuery, services: Services, db_user:
         await callback.answer()
         new_end = extend_access(db_user.access, now, services.settings.access_days).end
         text = texts.ALREADY_ACTIVE.format(end=services.date(db_user.access_end), new_end=services.date(new_end))
-        await edit_or_send(callback, text, keyboards.already_active())
+        # On the buy cover this keeps the picture and swaps the caption
+        await show_screen(callback, Screen(text, keyboards.already_active()), services)
         return
     await _checkout(callback, services, db_user)
 

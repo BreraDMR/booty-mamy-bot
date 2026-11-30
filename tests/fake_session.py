@@ -11,13 +11,16 @@ from aiogram.client.session.base import BaseSession
 from aiogram.methods import (
     CopyMessage,
     CreateChatInviteLink,
+    EditMessageCaption,
+    EditMessageMedia,
     EditMessageText,
     GetMe,
     SendInvoice,
     SendMessage,
+    SendPhoto,
     TelegramMethod,
 )
-from aiogram.types import Chat, ChatInviteLink, Message, MessageId, User
+from aiogram.types import Chat, ChatInviteLink, Message, MessageId, PhotoSize, User
 
 BOT_USER = User(id=4242, is_bot=True, first_name="Booty Mamy", username="booty_mamy_test_bot")
 INVITE_LINK = "https://t.me/+FAKEjoinRequestLink"
@@ -38,13 +41,16 @@ class FakeSession(BaseSession):
         raise NotImplementedError
         yield b""  # pragma: no cover
 
-    def _message(self, chat_id: int, text: str | None = None) -> Message:
+    def _message(self, chat_id: int, text: str | None = None, photo: bool = False) -> Message:
+        n = next(self._ids)
         return Message(
-            message_id=next(self._ids),
+            message_id=n,
             date=datetime.now(timezone.utc),
             chat=Chat(id=chat_id, type="private"),
             from_user=BOT_USER,
-            text=text,
+            text=None if photo else text,
+            caption=text if photo else None,
+            photo=[PhotoSize(file_id=f"photo-{n}", file_unique_id=f"u{n}", width=1080, height=1080)] if photo else None,
         )
 
     async def make_request(self, bot: Bot, method: TelegramMethod, timeout: int | None = None) -> Any:
@@ -55,8 +61,14 @@ class FakeSession(BaseSession):
             return BOT_USER
         if isinstance(method, (SendMessage, SendInvoice)):
             return self._message(method.chat_id, getattr(method, "text", None))
+        if isinstance(method, SendPhoto):
+            return self._message(method.chat_id, method.caption, photo=True)
         if isinstance(method, EditMessageText):
             return self._message(method.chat_id or 0, method.text)
+        if isinstance(method, EditMessageMedia):
+            return self._message(method.chat_id or 0, method.media.caption, photo=True)
+        if isinstance(method, EditMessageCaption):
+            return self._message(method.chat_id or 0, method.caption, photo=True)
         if isinstance(method, CopyMessage):
             return MessageId(message_id=next(self._ids))
         if isinstance(method, CreateChatInviteLink):
@@ -72,12 +84,23 @@ class FakeSession(BaseSession):
     def of(self, method_type: type) -> list:
         return [c for c in self.calls if isinstance(c, method_type)]
 
+    def screens_to(self, chat_id: int) -> list:
+        """Everything the user sees as a screen: messages, photos with captions, edits of both."""
+        return [c for c in self.calls if isinstance(c, SCREEN_METHODS) and c.chat_id == chat_id]
+
     def texts_to(self, chat_id: int) -> list[str]:
-        out = []
-        for c in self.calls:
-            if isinstance(c, (SendMessage, EditMessageText)) and (c.chat_id == chat_id):
-                out.append(c.text)
-        return out
+        return [screen_text(c) for c in self.screens_to(chat_id)]
 
     def clear(self) -> None:
         self.calls.clear()
+
+
+SCREEN_METHODS = (SendMessage, EditMessageText, SendPhoto, EditMessageCaption, EditMessageMedia)
+
+
+def screen_text(call) -> str:
+    if isinstance(call, (SendMessage, EditMessageText)):
+        return call.text
+    if isinstance(call, EditMessageMedia):
+        return call.media.caption
+    return call.caption

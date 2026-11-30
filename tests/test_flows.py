@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import io
 import re
 from datetime import timedelta
+from types import SimpleNamespace
 
 from aiogram.methods import (
     AnswerCallbackQuery,
@@ -12,17 +14,21 @@ from aiogram.methods import (
     BanChatMember,
     CopyMessage,
     DeclineChatJoinRequest,
+    EditMessageCaption,
+    EditMessageMedia,
     EditMessageText,
     SendInvoice,
     SendMessage,
+    SendPhoto,
     UnbanChatMember,
 )
-from aiogram.types import ReplyKeyboardMarkup
+from aiogram.types import BufferedInputFile, FSInputFile, ReplyKeyboardMarkup
+from PIL import Image
 
 from bot import texts
 
 from .conftest import ADMIN_ID, CHANNEL_ID, Harness
-from .fake_session import INVITE_LINK
+from .fake_session import INVITE_LINK, screen_text
 
 BUYER = 501
 STRANGER = 502
@@ -81,10 +87,12 @@ def plain(html_text: str) -> str:
     return re.sub(r"<[^>]+>", "", html_text)
 
 
-def last_message(h: Harness, chat_id: int) -> SendMessage | EditMessageText:
-    msgs = [c for c in h.session.calls if isinstance(c, (SendMessage, EditMessageText)) and c.chat_id == chat_id]
+def last_message(h: Harness, chat_id: int) -> SimpleNamespace:
+    """The last screen the user got: .text (or caption), .reply_markup and the raw .call."""
+    msgs = h.session.screens_to(chat_id)
     assert msgs, f"no messages to {chat_id}"
-    return msgs[-1]
+    call = msgs[-1]
+    return SimpleNamespace(text=screen_text(call), reply_markup=call.reply_markup, call=call)
 
 
 def button_texts(markup) -> list[str]:
@@ -116,6 +124,17 @@ async def test_start_shows_client_welcome_and_three_button_menu(stars):
     msg = last_message(stars, BUYER)
     assert msg.text == CLIENT_WELCOME
     assert button_texts(msg.reply_markup) == ["Купить курс", "Мой профиль", "Информация"]
+    # The welcome comes as the brand banner with her text as the caption
+    assert isinstance(msg.call, SendPhoto) and isinstance(msg.call.photo, FSInputFile)
+    assert str(msg.call.photo.path).endswith("welcome.jpg")
+
+
+async def test_brand_photos_are_uploaded_once_then_reused(stars):
+    await stars.send_text(BUYER, "/start")
+    await stars.send_text(BUYER, "/start")
+    first, second = stars.session.of(SendPhoto)
+    assert isinstance(first.photo, FSInputFile)
+    assert isinstance(second.photo, str) and second.photo.startswith("photo-"), "second time it's the file_id"
 
 
 async def test_buy_screen_is_client_text_word_for_word(stripe_bot):
@@ -124,6 +143,7 @@ async def test_buy_screen_is_client_text_word_for_word(stripe_bot):
     msg = last_message(stripe_bot, BUYER)
     assert msg.text == CLIENT_BUY
     assert button_texts(msg.reply_markup) == ["Перейти к оплате", "Вернуться"]
+    assert isinstance(msg.call, SendPhoto) and str(msg.call.photo.path).endswith("buy.jpg")
 
 
 async def test_full_stars_purchase_then_channel_join(stars):
@@ -191,10 +211,18 @@ async def test_join_request_for_another_chat_is_ignored(stars):
 
 # --- profile -----------------------------------------------------------------------------------------
 
+def card_image(call) -> Image.Image:
+    assert isinstance(call, (SendPhoto, EditMessageMedia)), type(call).__name__
+    photo = call.photo if isinstance(call, SendPhoto) else call.media.media
+    assert isinstance(photo, BufferedInputFile)
+    return Image.open(io.BytesIO(photo.data))
+
+
 async def test_profile_inactive_for_new_user(stars):
     await stars.send_text(BUYER, "/start")
     await stars.send_text(BUYER, "Мой профиль")
     msg = last_message(stars, BUYER)
+    assert card_image(msg.call).size == (1080, 1080)
     assert "Статус: Не активен" in plain(msg.text)
     assert "Доступ закончился" not in msg.text
     assert button_texts(msg.reply_markup) == ["Купить курс", "Поддержка"]
@@ -208,10 +236,58 @@ async def test_profile_active_after_purchase(stars):
     h.clock.shift(days=2)
     await h.send_text(BUYER, "/profile")
     msg = last_message(h, BUYER)
+    # The card carries the details, the caption stays short
+    assert card_image(msg.call).size == (1080, 1080)
+    assert msg.text == "<b>Твой профиль Booty Mamy</b>\nДоступ активен до 30.12.2026 🫶"
+    assert button_texts(msg.reply_markup) == ["Перейти к тренировкам", "Пригласить друга −10%", "Поддержка"]
+    assert button(msg.reply_markup, "Перейти к тренировкам").url == INVITE_LINK
+
+
+async def test_profile_falls_back_to_client_text_when_drawing_fails(stars):
+    h = stars
+    await h.send_text(BUYER, "/start")
+    await buy_with_stars(h, BUYER, "c1")
+    h.clock.shift(days=2)
+
+    def broken(card):
+        raise OSError("font file is gone")
+
+    h.services.profile_renderer = broken
+    h.session.clear()
+    await h.send_text(BUYER, "/profile")
+    msg = last_message(h, BUYER)
+    assert isinstance(msg.call, SendMessage) and not h.session.of(SendPhoto)
     expected = "\n".join(CLIENT_PROFILE_ACTIVE_LINES).format(start="23.11.2026", end="30.12.2026", days="35 дней")
     assert plain(msg.text).replace("\n\n", "\n") == expected
     assert button_texts(msg.reply_markup) == ["Перейти к тренировкам", "Пригласить друга −10%", "Поддержка"]
-    assert button(msg.reply_markup, "Перейти к тренировкам").url == INVITE_LINK
+
+
+async def test_photo_navigation_edits_in_place(stars):
+    h = stars
+    await h.send_text(BUYER, "/start")
+    await buy_with_stars(h, BUYER, "c1")
+    h.session.clear()
+
+    # buy cover -> "Перейти к оплате" while active: the cover stays, the caption becomes the warning
+    await h.press(BUYER, "buy:pay", message_text=CLIENT_BUY, photo=True)
+    warn = last_message(h, BUYER)
+    assert isinstance(warn.call, EditMessageCaption) and "активен до" in warn.text
+    # "Вернуться" from there: back to the buy cover, picture swapped in the same message
+    await h.press(BUYER, "buy:open", message_text=warn.text, photo=True)
+    back = last_message(h, BUYER)
+    stars_buy = CLIENT_BUY.replace("990 Kc", "500 ⭐")
+    assert isinstance(back.call, EditMessageMedia) and back.text == stars_buy
+    # buy -> "Вернуться" -> welcome banner, same message
+    await h.press(BUYER, "menu:home", message_text=CLIENT_BUY, photo=True)
+    home = last_message(h, BUYER)
+    assert isinstance(home.call, EditMessageMedia) and home.text == CLIENT_WELCOME
+    # profile card -> invite -> back: caption edit, then a freshly drawn card
+    await h.press(BUYER, "ref:show", message_text="profile", photo=True)
+    assert isinstance(last_message(h, BUYER).call, EditMessageCaption)
+    await h.press(BUYER, "profile:open", message_text="referral", photo=True)
+    card = last_message(h, BUYER)
+    assert isinstance(card.call, EditMessageMedia) and card_image(card.call).size == (1080, 1080)
+    assert not h.session.of(SendPhoto) and not h.session.of(SendMessage), "nothing new was sent"
 
 
 # --- p.57: end date moved to yesterday -> removed in one pass, profile inactive --------------------
@@ -476,3 +552,13 @@ async def test_unexpected_error_gives_user_a_human_message(stars):
     assert msg.text == h.services.t(texts.ERROR_GENERIC)
     report = last_message(h, 999).text
     assert "boom" in report and token not in report and "&lt;token&gt;" in report
+
+
+async def test_photo_send_failure_falls_back_to_text(stars):
+    from aiogram.exceptions import TelegramBadRequest
+
+    h = stars
+    h.session.fail_for[SendPhoto] = TelegramBadRequest(method=SendPhoto(chat_id=BUYER, photo="x"), message="IMAGE_PROCESS_FAILED")
+    await h.send_text(BUYER, "/start")
+    msg = last_message(h, BUYER)
+    assert isinstance(msg.call, SendMessage) and msg.text == CLIENT_WELCOME

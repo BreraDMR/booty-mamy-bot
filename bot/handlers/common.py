@@ -3,15 +3,24 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
 from aiogram import BaseMiddleware, F, Router
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message, TelegramObject
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardMarkup,
+    InputMediaPhoto,
+    Message,
+    ReplyKeyboardMarkup,
+    TelegramObject,
+)
 
 from .. import keyboards, texts
+from ..branding import ProfileCard
 from ..db import User
 from ..domain import days_left, parse_referrer
 from ..services import Services
@@ -45,45 +54,100 @@ class UserMiddleware(BaseMiddleware):
         return await handler(event, data)
 
 
-async def edit_or_send(callback: CallbackQuery, text: str, markup: InlineKeyboardMarkup | None) -> None:
-    """In-flow navigation edits the same message; if that's impossible, send a new one."""
-    message = callback.message
-    if isinstance(message, Message) and message.text is not None:
+@dataclass
+class Screen:
+    """One bot screen: text (or photo caption), buttons and maybe a picture.
+
+    photo is an asset file name from bot/assets ("welcome.jpg") or freshly drawn JPEG bytes.
+    """
+
+    text: str
+    markup: InlineKeyboardMarkup | ReplyKeyboardMarkup | None = None
+    photo: str | bytes | None = None
+
+
+async def send_screen(bot, services: Services | None, chat_id: int, screen: Screen) -> None:
+    if screen.photo is not None and services is not None:
         try:
-            await message.edit_text(text, reply_markup=markup)
+            sent = await bot.send_photo(
+                chat_id, services.photo_input(screen.photo), caption=screen.text, reply_markup=screen.markup
+            )
+            services.remember_photo(screen.photo, sent)
             return
+        except TelegramBadRequest as exc:
+            # A picture is a nice-to-have, the text is what matters
+            log.warning("could not send a photo screen, sending text: %s", exc.message)
+    await bot.send_message(chat_id, screen.text, reply_markup=screen.markup)
+
+
+async def show_screen(callback: CallbackQuery, screen: Screen, services: Services | None = None) -> None:
+    """In-flow navigation edits the same message; if that's impossible, send a new one.
+
+    Photo message -> photo screen: swap the picture and caption (edit_media).
+    Photo message -> text screen: keep the picture, change the caption (edit_caption).
+    Text message -> text screen: edit_text. Text -> photo can't be done by editing, so it's a new message.
+    """
+    message = callback.message
+    if isinstance(message, Message):
+        try:
+            if message.photo:
+                if screen.photo is not None and services is not None:
+                    media = InputMediaPhoto(media=services.photo_input(screen.photo), caption=screen.text)
+                    edited = await message.edit_media(media, reply_markup=screen.markup)
+                    services.remember_photo(screen.photo, edited)
+                else:
+                    await message.edit_caption(caption=screen.text, reply_markup=screen.markup)
+                return
+            if message.text is not None and screen.photo is None:
+                await message.edit_text(screen.text, reply_markup=screen.markup)
+                return
         except TelegramBadRequest as exc:
             if "message is not modified" in exc.message:
                 return
             log.info("edit failed, sending a new message: %s", exc.message)
-    await callback.bot.send_message(callback.from_user.id, text, reply_markup=markup)
+    await send_screen(callback.bot, services, callback.from_user.id, screen)
+
+
+async def edit_or_send(callback: CallbackQuery, text: str, markup: InlineKeyboardMarkup | None) -> None:
+    """Text-only screens (admin tools, warnings)."""
+    await show_screen(callback, Screen(text, markup))
 
 
 # --- screen builders --------------------------------------------------------------------------
 
-def welcome_text(services: Services) -> str:
-    return services.t(texts.WELCOME)
+WELCOME_PHOTO = "welcome.jpg"
+BUY_PHOTO = "buy.jpg"
 
 
-def buy_text(services: Services) -> str:
+def welcome_screen(services: Services, markup=None) -> Screen:
+    return Screen(services.t(texts.WELCOME), markup, WELCOME_PHOTO)
+
+
+def buy_screen(services: Services) -> Screen:
     s = services.settings
-    return texts.BUY_COURSE.format(price=services.money(s.base_price, s.currency))
+    return Screen(texts.BUY_COURSE.format(price=services.money(s.base_price, s.currency)), keyboards.buy(), BUY_PHOTO)
 
 
-async def profile_screen(services: Services, user: User) -> tuple[str, InlineKeyboardMarkup]:
+async def profile_screen(services: Services, user: User) -> Screen:
+    """The profile is a drawn card with a short caption (TZ p.14). If drawing fails, the old text profile."""
     now = services.clock()
     support = services.settings.support_username
     if user.access.is_active(now):
-        text = texts.PROFILE_ACTIVE.format(
-            start=services.date(user.access_start),
-            end=services.date(user.access_end),
-            days_left=services.days(days_left(user.access_end, now, services.tz)),
-        )
-        return text, keyboards.profile_active(await services.channel_link(), support)
-    text = texts.PROFILE_INACTIVE
-    if user.access_end is not None:
-        text += texts.PROFILE_ENDED_LINE.format(end=services.date(user.access_end))
-    return text, keyboards.profile_inactive(support)
+        start, end = services.date(user.access_start), services.date(user.access_end)
+        left = services.days(days_left(user.access_end, now, services.tz))
+        card = ProfileCard(active=True, start=start, end=end, days_left=left)
+        caption = texts.PROFILE_CAPTION_ACTIVE.format(end=end)
+        fallback = texts.PROFILE_ACTIVE.format(start=start, end=end, days_left=left)
+        markup = keyboards.profile_active(await services.channel_link(), support)
+    else:
+        ended = services.date(user.access_end) if user.access_end is not None else None
+        card = ProfileCard(active=False, ended=ended)
+        caption = fallback = texts.PROFILE_INACTIVE + (texts.PROFILE_ENDED_LINE.format(end=ended) if ended else "")
+        markup = keyboards.profile_inactive(support)
+    picture = await services.render_profile(card)
+    if picture is None:
+        return Screen(fallback, markup)
+    return Screen(caption, markup, picture)
 
 
 def info_screen(services: Services) -> tuple[str, InlineKeyboardMarkup]:
@@ -101,24 +165,22 @@ async def cmd_start(message: Message, command: CommandObject, state: FSMContext,
     if payload == "paid":
         # Back from the Stripe page. Access is granted by the webhook, not by this link.
         if db_user.access.is_active(services.clock()):
-            text, markup = await profile_screen(services, db_user)
-            await message.answer(text, reply_markup=markup)
+            await send_screen(message.bot, services, message.chat.id, await profile_screen(services, db_user))
         else:
             await message.answer(texts.PAYMENT_WAITING, reply_markup=keyboards.main_menu())
         return
     if payload == "paycancel":
         await message.answer(services.t(texts.PAYMENT_FAILED), reply_markup=keyboards.retry_payment())
         return
-    await message.answer(welcome_text(services), reply_markup=keyboards.main_menu())
+    await send_screen(message.bot, services, message.chat.id, welcome_screen(services, keyboards.main_menu()))
 
 
 async def show_buy(message: Message, services: Services):
-    await message.answer(buy_text(services), reply_markup=keyboards.buy())
+    await send_screen(message.bot, services, message.chat.id, buy_screen(services))
 
 
 async def show_profile(message: Message, services: Services, db_user: User):
-    text, markup = await profile_screen(services, db_user)
-    await message.answer(text, reply_markup=markup)
+    await send_screen(message.bot, services, message.chat.id, await profile_screen(services, db_user))
 
 
 async def show_info(message: Message, services: Services):
@@ -140,24 +202,24 @@ async def cmd_cancel(message: Message, state: FSMContext):
 
 async def cb_home(callback: CallbackQuery, services: Services):
     await callback.answer()
-    await edit_or_send(callback, welcome_text(services), None)
+    await show_screen(callback, welcome_screen(services), services)
 
 
 async def cb_buy_open(callback: CallbackQuery, services: Services):
     await callback.answer()
-    await edit_or_send(callback, buy_text(services), keyboards.buy())
+    await show_screen(callback, buy_screen(services), services)
 
 
 async def cb_profile(callback: CallbackQuery, services: Services, db_user: User):
     await callback.answer()
-    text, markup = await profile_screen(services, db_user)
-    await edit_or_send(callback, text, markup)
+    await show_screen(callback, await profile_screen(services, db_user), services)
 
 
 async def cb_referral(callback: CallbackQuery, services: Services):
     await callback.answer()
     text, markup = await services.referral_text(callback.from_user.id)
-    await edit_or_send(callback, text, markup)
+    # Opened from the profile card: the card stays, the caption becomes the referral text
+    await show_screen(callback, Screen(text, markup), services)
 
 
 # --- the very last resort -------------------------------------------------------------------------
@@ -169,8 +231,7 @@ async def unknown_input(message: Message, services: Services):
 async def unknown_callback(callback: CallbackQuery, services: Services, db_user: User):
     # A button from a very old message. Say so and show the current profile instead of silence.
     await callback.answer(texts.STALE_BUTTON)
-    text, markup = await profile_screen(services, db_user)
-    await callback.bot.send_message(callback.from_user.id, text, reply_markup=markup)
+    await send_screen(callback.bot, services, callback.from_user.id, await profile_screen(services, db_user))
 
 
 def build_routers() -> tuple[Router, Router]:

@@ -11,6 +11,7 @@ from aiogram.types import (
     Chat,
     ChatJoinRequest,
     Message,
+    PhotoSize,
     PreCheckoutQuery,
     SuccessfulPayment,
     Update,
@@ -116,10 +117,14 @@ class Harness:
         )
         await self.feed(message=msg)
 
-    async def press(self, user_id: int, data: str, message_text: str = "screen") -> None:
+    async def press(self, user_id: int, data: str, message_text: str = "screen", photo: bool = False) -> None:
+        """Tap an inline button. photo=True: the button sits under a picture (caption instead of text)."""
         msg = Message(
             message_id=next(self._message_ids), date=self._date(),
-            chat=Chat(id=user_id, type="private"), text=message_text,
+            chat=Chat(id=user_id, type="private"),
+            text=None if photo else message_text,
+            caption=message_text if photo else None,
+            photo=[PhotoSize(file_id="old-photo", file_unique_id="old", width=1080, height=1080)] if photo else None,
         )
         query = CallbackQuery(id=f"cq{next(self._update_ids)}", from_user=self.user(user_id),
                               chat_instance="ci", data=data, message=msg)
