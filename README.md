@@ -7,14 +7,18 @@
 
 Telegram bot for the Booty Mamy fitness school. It sells the course (20 short workouts), takes the
 payment with Telegram Stars or Stripe, lets paying users into a private channel for 37 days
-(30 paid + 7 gift) and removes them when the access ends. A test mode with fake payments is there
+(30 paid + 7 gift) and removes them when the access ends. Anyone who has paid before renews
+for 550 Kč / 30 days. A test mode with fake payments is there
 for trying everything out before launch.
 
 What it does:
 
 - Menu: **Купить курс**, **Мой профиль**, **Информация** (reply keyboard) + `/start`, `/profile`, `/help`, `/paysupport`.
-- Brand look: `/start` comes with a banner, "Купить курс" with a cover, and **the profile is a picture card**
-  drawn for every user (dates, status, days left), like the owner's mock-up. If drawing fails, the text profile is shown.
+- Brand look: `/start` comes with a banner, "Купить курс" with a cover. The profile is a text message with emoji
+  and buttons (dates, status, days left) — the owner picked this over a drawn card.
+- Prices: first purchase `PRICE_CZK` (990 Kč) for 30 + 7 days, a friend by a referral link pays 10% less.
+  Anyone with at least one applied payment gets the renewal instead: `RENEWAL_PRICE_CZK` (550 Kč) for
+  `RENEWAL_DAYS` (30), no gift days, no friend discount. Access given by hand in the admin panel is not a payment.
 - Payment: Telegram Stars (`XTR` invoice) or Stripe Checkout in CZK, switched by `PAYMENT_PROVIDER`
   (`test` = fake payments for a test stand, see below).
   Access is granted only after the payment is confirmed (`successful_payment` / Stripe webhook).
@@ -59,7 +63,7 @@ Give them an end date with `/setend <id> <DD.MM.YYYY>` in the bot.
 
 `PAYMENT_PROVIDER=stars` — Telegram Stars:
 
-- set `STARS_PRICE` (price in Stars). Nothing else is needed, Stars don't use a provider token.
+- set `STARS_PRICE` and `RENEWAL_STARS_PRICE` (prices in Stars). Nothing else is needed, Stars don't use a provider token.
 - The referral price is `STARS_PRICE` minus 10%, rounded.
 
 `PAYMENT_PROVIDER=stripe` — card payment in CZK via Stripe Checkout:
@@ -72,7 +76,7 @@ Give them an end date with `/setend <id> <DD.MM.YYYY>` in the bot.
      `checkout.session.async_payment_failed`, `checkout.session.expired`.
 3. Copy the endpoint's signing secret (`whsec_…`) into `STRIPE_WEBHOOK_SECRET`.
 
-The price is `PRICE_CZK` (990), with the referral discount 891. Webhooks are checked by signature and
+The price is `PRICE_CZK` (990), with the referral discount 891, the renewal `RENEWAL_PRICE_CZK` (550). Webhooks are checked by signature and
 applied once per Checkout Session id. After paying, Stripe sends the user back to the bot (`?start=paid`).
 
 Switching provider = change `PAYMENT_PROVIDER` (and its keys) and restart. Old orders keep working:
@@ -108,6 +112,8 @@ Copy `.env.example` to `.env` and fill it in.
 | `PAYMENT_PROVIDER` | yes | `stripe` | `stars`, `stripe` or `test` (fake payments, test stand only) |
 | `PRICE_CZK` | no | `990` | Price for Stripe, whole crowns |
 | `STARS_PRICE` | for stars | | Price in Stars |
+| `RENEWAL_PRICE_CZK` / `RENEWAL_DAYS` | no | `550` / `30` | Renewal for anyone who has paid before |
+| `RENEWAL_STARS_PRICE` | for stars | | Renewal price in Stars |
 | `STRIPE_SECRET_KEY` | for stripe | | Stripe secret key |
 | `STRIPE_WEBHOOK_SECRET` | for stripe | | Stripe webhook signing secret |
 | `WEBHOOK_HOST` / `WEBHOOK_PORT` / `WEBHOOK_PATH` | no | `0.0.0.0` / `8080` / `/stripe/webhook` | Where the webhook server listens |
@@ -156,7 +162,7 @@ Useful commands in that folder: `docker compose logs -f bot` (logs), `docker com
 
 All pictures are drawn by code with Pillow, there are no photos in the repo.
 
-- [`bot/branding.py`](bot/branding.py) — colours from the owner's mock-up, line icons, the profile card,
+- [`bot/branding.py`](bot/branding.py) — colours from the owner's mock-up, line icons,
   the welcome banner, the buy cover, avatars, channel post cards and workout video frames.
 - [`tools/make_assets.py`](tools/make_assets.py) — redraws the static ones into [`bot/assets/`](bot/assets)
   (`avatar_bot.jpg`, `avatar_channel.jpg`, `welcome.jpg`, `buy.jpg`); they are committed.
@@ -217,18 +223,19 @@ docker run --rm booty-mamy-bot-test
 
 What's covered:
 
-- `tests/test_domain.py` — dates (37 days, 23.11 → 30.12), extension from the current end, expiry, reminders, prices,
+- `tests/test_domain.py` — dates (37 days, 23.11 → 30.12), extension from the current end, expiry, reminders,
+  prices (first 990, friend 891, renewal 550 / 30 days),
   referral protections (no self-invite, no re-assigning, bonus once), payment idempotency.
 - `tests/test_flows.py` — scenarios through the aiogram Dispatcher: `/start` → buy → Stars payment → success message →
   join request approved; stranger declined; profile active/inactive; expiry → ban + unban + message;
-  repeat purchase extends; referral purchase 891 Kc and +7 days for the inviter; admin commands hidden from users;
+  repeat purchase is a 30-day renewal from the old end; buy screen turns into the renewal; referral purchase 891 Kč and +7 days for the inviter; admin commands hidden from users;
   broadcast with confirmation; owner's texts compared word for word.
 - `tests/test_stripe_webhook.py` — good/bad signature, redelivery, async payments, expired session.
 - `tests/test_stripe_checkout.py` — the exact Checkout Session request (CZK, amount, metadata, idempotency key).
 - `tests/test_test_payments.py` — test mode: order on the server, one payment per order even on a double tap,
   referral price 891, someone else's order, no test button in `stars`/`stripe`, the warning in the log.
-- `tests/test_branding.py` — the profile card for both statuses (size, active/inactive differ), committed assets, font license.
-  The flow tests also check the photo screens, editing in place and the fallback to the text profile.
+- `tests/test_branding.py` — committed brand assets and the font license.
+  The flow tests also check the photo screens and editing in place.
 - `tests/test_profile_setup.py` — bot name/descriptions set once, commands, avatar upload.
 - `tests/test_seed_content.py` — channel posts fit Telegram limits, valid HTML, every hashtag is in the navigation post.
 
@@ -243,7 +250,7 @@ What's covered:
 5. As admin: `/setend <your id> <yesterday>` → within `SCHEDULER_INTERVAL_SECONDS` you are removed from the channel,
    get the "доступ закончился" message, and the profile says "Не активен".
 6. Buy again → the end date is counted from the previous end date.
-7. Open the bot from another account via your referral link → the price is 891 Kc → after paying you get +7 days.
+7. Open the bot from another account via your referral link → the price is 891 Kč → after paying you get +7 days.
 
 ## License
 
