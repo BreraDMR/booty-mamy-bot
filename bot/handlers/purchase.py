@@ -22,8 +22,14 @@ async def cb_go_to_payment(callback: CallbackQuery, services: Services, db_user:
     if db_user.access.is_active(now):
         # TZ p.8: warn first that buying again extends the current access
         await callback.answer()
-        new_end = extend_access(db_user.access, now, services.settings.access_days).end
-        text = texts.ALREADY_ACTIVE.format(end=services.date(db_user.access_end), new_end=services.date(new_end))
+        offer = await services.offer_for(db_user)
+        new_end = extend_access(db_user.access, now, offer.days).end
+        text = texts.ALREADY_ACTIVE.format(
+            end=services.date(db_user.access_end),
+            new_end=services.date(new_end),
+            days=services.days(offer.days),
+            price=services.money(offer.amount, services.settings.currency),
+        )
         # On the buy cover this keeps the picture and swaps the caption
         await show_screen(callback, Screen(text, keyboards.already_active()), services)
         return

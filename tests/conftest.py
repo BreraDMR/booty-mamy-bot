@@ -64,6 +64,7 @@ def make_settings(provider: str = "stars", **overrides) -> Settings:
         admin_ids=[ADMIN_ID],
         payment_provider=provider,
         stars_price=500,
+        renewal_stars_price=280,
         database_path=":memory:",
     )
     if provider == "stripe":

@@ -23,18 +23,18 @@ from aiogram.exceptions import (
     TelegramForbiddenError,
     TelegramRetryAfter,
 )
-from aiogram.types import BufferedInputFile, FSInputFile, InlineKeyboardMarkup, InputFile, LabeledPrice, Message
+from aiogram.types import FSInputFile, InlineKeyboardMarkup, InputFile, LabeledPrice, Message
 
 from . import branding, keyboards, texts
 from .config import Settings
 from .db import Database, Order, User, to_db
 from .domain import (
     Access,
+    Offer,
+    choose_offer,
     days_left,
-    discounted_price,
     extend_access,
     format_date,
-    gets_referral_discount,
     plural,
     referral_link,
     reminder_due,
@@ -79,7 +79,6 @@ class Services:
         self._bot_username: str | None = None
         self._channel_link: str | None = None
         self._photo_ids: dict[str, str] = {}  # asset name -> Telegram file_id, so each file is uploaded once
-        self.profile_renderer: Callable[[branding.ProfileCard], bytes] = branding.render_profile_card
 
     # --- small helpers ------------------------------------------------------------------------
 
@@ -102,23 +101,13 @@ class Services:
 
     # --- pictures -----------------------------------------------------------------------------
 
-    def photo_input(self, photo: str | bytes) -> InputFile | str:
-        """A brand asset (by file name) or a freshly drawn picture, ready for send_photo."""
-        if isinstance(photo, bytes):
-            return BufferedInputFile(photo, filename="profile.jpg")
+    def photo_input(self, photo: str) -> InputFile | str:
+        """A brand asset (by file name), uploaded the first time and sent by file_id after that."""
         return self._photo_ids.get(photo) or FSInputFile(branding.ASSETS / photo)
 
-    def remember_photo(self, photo: str | bytes, message: Message | bool | None) -> None:
-        if isinstance(photo, str) and isinstance(message, Message) and message.photo:
+    def remember_photo(self, photo: str, message: Message | bool | None) -> None:
+        if isinstance(message, Message) and message.photo:
             self._photo_ids[photo] = message.photo[-1].file_id
-
-    async def render_profile(self, card: branding.ProfileCard) -> bytes | None:
-        """Draw the profile card off the event loop. None if it failed - the caller falls back to text."""
-        try:
-            return await asyncio.to_thread(self.profile_renderer, card)
-        except Exception:
-            log.exception("profile card rendering failed, showing the text profile")
-            return None
 
     async def bot_username(self) -> str:
         if self._bot_username is None:
@@ -179,30 +168,40 @@ class Services:
 
     # --- buying -------------------------------------------------------------------------------
 
-    async def price_for(self, user: User) -> tuple[int, bool]:
-        """Price in the provider's unit and whether the referral discount applies."""
-        base = self.settings.base_price
-        paid = await self.db.count_paid_payments(user.id)
-        if gets_referral_discount(user.referrer_id, paid):
-            return discounted_price(base, self.settings.referral_discount_percent), True
-        return base, False
+    async def offer_for(self, user: User) -> Offer:
+        """Price (in the provider's unit) and days for this person right now."""
+        s = self.settings
+        return choose_offer(
+            base_price=s.base_price,
+            first_days=s.access_days,
+            renewal_price=s.renewal_price,
+            renewal_days=s.renewal_days,
+            discount_percent=s.referral_discount_percent,
+            referrer_id=user.referrer_id,
+            paid_payments=await self.db.count_paid_payments(user.id),
+        )
 
     async def create_order(self, user: User) -> Order:
-        # Amount and product are decided here on the server, never taken from a button
-        amount, discounted = await self.price_for(user)
+        # Amount, days and product are decided here on the server, never taken from a button
+        offer = await self.offer_for(user)
         provider = self.settings.payment_provider
         return await self.db.create_order(
             order_id=secrets.token_hex(8),
             user_id=user.id,
             provider=provider,
-            amount=amount,
+            amount=offer.amount,
             currency=CURRENCY[provider],
-            discounted=discounted,
+            discounted=offer.discounted,
             now=self.clock(),
+            days=offer.days,
         )
 
+    def order_days(self, order: Order | None) -> int:
+        # Orders from before renewals existed have no days stored - they were all first purchases
+        return order.days if order is not None and order.days else self.settings.access_days
+
     async def send_stars_invoice(self, chat_id: int, order: Order) -> None:
-        days = self.days(self.settings.access_days)
+        days = self.days(self.order_days(order))
         description = (
             texts.INVOICE_DESCRIPTION_DISCOUNT.format(days=days, percent=self.settings.referral_discount_percent)
             if order.discounted
@@ -224,7 +223,7 @@ class Services:
             order_id=order.id,
             user_id=order.user_id,
             amount_czk=order.amount,
-            product_name=texts.STRIPE_PRODUCT_NAME.format(days=self.days(self.settings.access_days)),
+            product_name=texts.STRIPE_PRODUCT_NAME.format(days=self.days(self.order_days(order))),
             success_url=f"https://t.me/{username}?start=paid",
             cancel_url=f"https://t.me/{username}?start=paycancel",
         )
@@ -236,7 +235,7 @@ class Services:
                 percent=self.settings.referral_discount_percent,
             )
         else:
-            text = texts.STRIPE_CHECKOUT.format(price=price)
+            text = texts.STRIPE_CHECKOUT.format(price=price, days=self.days(self.order_days(order)))
         await self.bot.send_message(chat_id, text, reply_markup=keyboards.pay_link(url, price))
 
     async def send_test_checkout(self, chat_id: int, order: Order) -> None:
@@ -247,7 +246,9 @@ class Services:
                 old_price=self.money(self.settings.base_price, order.currency),
                 percent=self.settings.referral_discount_percent,
             )
-        text = texts.TEST_CHECKOUT.format(price=self.money(order.amount, order.currency), discount=discount)
+        text = texts.TEST_CHECKOUT.format(
+            price=self.money(order.amount, order.currency), discount=discount, days=self.days(self.order_days(order))
+        )
         await self.bot.send_message(chat_id, text, reply_markup=keyboards.test_pay(order.id))
 
     async def start_checkout(self, user: User) -> None:
@@ -330,7 +331,8 @@ class Services:
 
         paid_before = await self.db.count_paid_payments(user_id)
         user = await self.db.ensure_user(user_id, now)
-        access = extend_access(user.access, now, self.settings.access_days)
+        days = self.order_days(order)
+        access = extend_access(user.access, now, days)
         await self.db.set_access(user_id, access)
         await self.db.mark_payment_applied(payment_id)
         await self.db.mark_order_paid(order.id, now)
@@ -340,7 +342,7 @@ class Services:
         link = await self.channel_link()
         await self.safe_send(
             user_id,
-            texts.PAYMENT_SUCCESS.format(period=self.days(self.settings.access_days), end=self.date(access.end)),
+            texts.PAYMENT_SUCCESS.format(period=self.days(days), end=self.date(access.end)),
             keyboards.go_to_channel(link),
         )
         await self.notify_admins(
@@ -458,10 +460,12 @@ class Services:
             )
             if kind is None:
                 continue
+            offer = await self.offer_for(user)
+            terms = dict(end=self.date(end), days=self.days(offer.days), price=self.money(offer.amount, self.settings.currency))
             if kind == "today":
-                text = texts.REMIND_TODAY.format(end=self.date(end))
+                text = texts.REMIND_TODAY.format(**terms)
             else:
-                text = texts.REMIND_BEFORE.format(end=self.date(end), days_left=self.days(days_left(end, now, self.tz)))
+                text = texts.REMIND_BEFORE.format(days_left=self.days(days_left(end, now, self.tz)), **terms)
             await self.safe_send(user.id, text, keyboards.extend())
             await self.db.mark_reminder(user.id, kind, end_key)
             stats["reminded"] += 1
@@ -480,9 +484,14 @@ class Services:
         except TelegramBadRequest as exc:
             log.warning("kick %s: %s", user.id, exc.message)  # e.g. never joined - nothing to remove
         await self.db.mark_expired(user.id, end_key)
+        offer = await self.offer_for(user)
         await self.safe_send(
             user.id,
-            texts.ACCESS_EXPIRED.format(end=self.date(user.access_end)),
+            texts.ACCESS_EXPIRED.format(
+                end=self.date(user.access_end),
+                days=self.days(offer.days),
+                price=self.money(offer.amount, self.settings.currency),
+            ),
             keyboards.extend(texts.BTN_EXTEND_ACCESS),
         )
         return True

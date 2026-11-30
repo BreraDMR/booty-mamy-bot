@@ -70,6 +70,30 @@ def discounted_price(base: int, percent: int) -> int:
     return (base * (100 - percent) + 50) // 100
 
 
+@dataclass(frozen=True)
+class Offer:
+    """What a person buys right now: price, days and why this price."""
+
+    amount: int
+    days: int
+    discounted: bool = False  # -10% for a friend who came by a referral link
+    renewal: bool = False  # paid before -> the cheaper renewal
+
+
+def choose_offer(
+    *, base_price: int, first_days: int, renewal_price: int, renewal_days: int,
+    discount_percent: int, referrer_id: int | None, paid_payments: int,
+) -> Offer:
+    """First purchase: 990 Kc for 30 + 7 days, a referred friend pays 891.
+    Anyone who has paid at least once before: 550 Kc for 30 days, active or not (owner's answers p.5-6).
+    """
+    if paid_payments > 0:
+        return Offer(renewal_price, renewal_days, renewal=True)
+    if gets_referral_discount(referrer_id, paid_payments):
+        return Offer(discounted_price(base_price, discount_percent), first_days, discounted=True)
+    return Offer(base_price, first_days)
+
+
 def parse_referrer(start_payload: str | None, user_id: int) -> int | None:
     """Pull the inviter id out of ?start=ref_<id>. Inviting yourself doesn't count (TZ p.29)."""
     if not start_payload or not start_payload.startswith(REF_PREFIX):

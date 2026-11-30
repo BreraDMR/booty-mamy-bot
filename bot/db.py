@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS orders (
     amount      INTEGER NOT NULL,       -- whole crowns or Stars
     currency    TEXT NOT NULL,          -- CZK | XTR
     discounted  INTEGER NOT NULL DEFAULT 0,
+    days        INTEGER,                -- access days this order buys (37 first time, 30 renewal); NULL = old order
     status      TEXT NOT NULL,          -- created | paid
     created_at  TEXT NOT NULL,
     paid_at     TEXT
@@ -114,6 +115,7 @@ class Order:
     currency: str
     discounted: bool
     status: str
+    days: int | None = None  # None only for orders made before renewals existed
 
 
 class Database:
@@ -129,7 +131,15 @@ class Database:
         await self._conn.execute("PRAGMA journal_mode=WAL")
         await self._conn.execute("PRAGMA foreign_keys=ON")
         await self._conn.executescript(SCHEMA)
+        await self._migrate()
         await self._conn.commit()
+
+    async def _migrate(self) -> None:
+        # Columns added after the first deploy. CREATE TABLE IF NOT EXISTS doesn't touch old tables.
+        async with self._conn.execute("PRAGMA table_info(orders)") as cur:
+            columns = {row[1] for row in await cur.fetchall()}
+        if "days" not in columns:
+            await self._conn.execute("ALTER TABLE orders ADD COLUMN days INTEGER")
 
     async def close(self) -> None:
         if self._conn is not None:
@@ -243,15 +253,15 @@ class Database:
 
     async def create_order(
         self, order_id: str, user_id: int, provider: str, amount: int, currency: str, discounted: bool,
-        now: datetime,
+        now: datetime, days: int | None = None,
     ) -> Order:
         await self.conn.execute(
-            "INSERT INTO orders (id, user_id, provider, amount, currency, discounted, status, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, 'created', ?)",
-            (order_id, user_id, provider, amount, currency, int(discounted), to_db(now)),
+            "INSERT INTO orders (id, user_id, provider, amount, currency, discounted, days, status, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, 'created', ?)",
+            (order_id, user_id, provider, amount, currency, int(discounted), days, to_db(now)),
         )
         await self.conn.commit()
-        return Order(order_id, user_id, provider, amount, currency, discounted, "created")
+        return Order(order_id, user_id, provider, amount, currency, discounted, "created", days)
 
     async def get_order(self, order_id: str) -> Order | None:
         async with self.conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)) as cur:
@@ -260,7 +270,7 @@ class Database:
             return None
         return Order(
             row["id"], row["user_id"], row["provider"], row["amount"], row["currency"],
-            bool(row["discounted"]), row["status"],
+            bool(row["discounted"]), row["status"], row["days"],
         )
 
     async def mark_order_paid(self, order_id: str, now: datetime) -> None:

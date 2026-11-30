@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     remind_days_before: int = 3
     referral_discount_percent: int = 10
     referral_bonus_days: int = 7
+    # Renewal: anyone who has paid before buys 30 days for 550 Kc, no gift days and no referral discount
+    renewal_days: int = 30
+    renewal_price_czk: int = 550
+    renewal_stars_price: int = 0  # Stars price of the renewal, must be set when payment_provider=stars
 
     # Payments: "stars" (Telegram Stars, XTR), "stripe" (card, CZK) or "test" (fake payments for a test stand, CZK)
     payment_provider: Literal["stars", "stripe", "test"] = "stripe"
@@ -60,7 +64,7 @@ class Settings(BaseSettings):
     def _empty_is_none(cls, value):
         return None if value == "" else value
 
-    @field_validator("stars_price", mode="before")
+    @field_validator("stars_price", "renewal_stars_price", mode="before")
     @classmethod
     def _empty_is_zero(cls, value):
         return 0 if value == "" else value
@@ -69,6 +73,8 @@ class Settings(BaseSettings):
     def _check_provider(self):
         if self.payment_provider == "stars" and self.stars_price <= 0:
             raise ValueError("STARS_PRICE must be > 0 when PAYMENT_PROVIDER=stars")
+        if self.payment_provider == "stars" and self.renewal_stars_price <= 0:
+            raise ValueError("RENEWAL_STARS_PRICE must be > 0 when PAYMENT_PROVIDER=stars")
         if self.payment_provider == "stripe" and not (self.stripe_secret_key and self.stripe_webhook_secret):
             raise ValueError("STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET are required when PAYMENT_PROVIDER=stripe")
         return self
@@ -82,6 +88,10 @@ class Settings(BaseSettings):
     def base_price(self) -> int:
         """Price in the provider's unit: crowns for Stripe and test mode, Stars for Telegram."""
         return self.stars_price if self.payment_provider == "stars" else self.price_czk
+
+    @property
+    def renewal_price(self) -> int:
+        return self.renewal_stars_price if self.payment_provider == "stars" else self.renewal_price_czk
 
     @property
     def currency(self) -> str:

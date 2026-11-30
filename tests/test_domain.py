@@ -9,6 +9,7 @@ import pytest
 
 from bot.domain import (
     Access,
+    choose_offer,
     days_left,
     discounted_price,
     end_of_local_day,
@@ -99,6 +100,20 @@ def test_discount_only_on_first_purchase():
     assert gets_referral_discount(777, paid_payments=0)
     assert not gets_referral_discount(777, paid_payments=1)
     assert not gets_referral_discount(None, paid_payments=0)
+
+
+OFFER_ARGS = dict(base_price=990, first_days=37, renewal_price=550, renewal_days=30, discount_percent=10)
+
+
+@pytest.mark.parametrize("referrer,paid,expected", [
+    (None, 0, (990, 37, False, False)),   # first purchase
+    (777, 0, (891, 37, True, False)),     # friend by a referral link
+    (None, 1, (550, 30, False, True)),    # paid before -> renewal
+    (777, 3, (550, 30, False, True)),     # renewal never stacks with the friend discount
+])
+def test_choose_offer(referrer, paid, expected):
+    o = choose_offer(referrer_id=referrer, paid_payments=paid, **OFFER_ARGS)
+    assert (o.amount, o.days, o.discounted, o.renewal) == expected
 
 
 def test_referrer_rewarded_once_for_the_first_payment():
@@ -205,8 +220,9 @@ async def test_referral_discount_and_bonus_only_for_first_payment(harness):
     referrer = await harness.db.get_user(100)
     assert referrer.access_end - referrer.access_start == timedelta(days=7)
 
+    # Second purchase is a renewal: its own price, no discount, 30 days
     second = await s.create_order(await harness.db.get_user(5))
-    assert (second.amount, second.discounted) == (500, False)
-    result = await s.apply_payment("stars", "f2", second.id, 5, 500, "XTR")
+    assert (second.amount, second.discounted, second.days) == (280, False, 30)
+    result = await s.apply_payment("stars", "f2", second.id, 5, 280, "XTR")
     assert result.referrer_rewarded is None
     assert (await harness.db.get_user(100)).access_end == referrer.access_end
