@@ -18,13 +18,15 @@ def test_settings_from_env(monkeypatch):
     monkeypatch.setenv("STARS_PRICE", "650")
     monkeypatch.setenv("RENEWAL_STARS_PRICE", "360")
     monkeypatch.setenv("LOG_CHAT_ID", "")
+    monkeypatch.setenv("SUPPORT_USERNAME", "support_test")
+    monkeypatch.setenv("INSTAGRAM_USERNAME", "insta_test")
     s = Settings(_env_file=None)
     assert s.admin_ids == [111, 222]
     assert s.log_chat_id is None
     assert s.access_days == 37
     assert s.base_price == 650
     assert s.renewal_days == 30 and s.renewal_price == 360
-    assert s.support_username == "kseniamoloz" and s.instagram_username == "kseniamolo"
+    assert s.support_username == "support_test" and s.instagram_username == "insta_test"
 
 
 def test_env_example_loads_once_secrets_are_filled(tmp_path):
@@ -34,6 +36,8 @@ def test_env_example_loads_once_secrets_are_filled(tmp_path):
     filled = (example.replace("BOT_TOKEN=\n", "BOT_TOKEN=123:abc\n")
               .replace("CHANNEL_ID=\n", "CHANNEL_ID=-1001\n")
               .replace("ADMIN_IDS=\n", "ADMIN_IDS=1\n")
+              .replace("SUPPORT_USERNAME=\n", "SUPPORT_USERNAME=support_test\n")
+              .replace("INSTAGRAM_USERNAME=\n", "INSTAGRAM_USERNAME=insta_test\n")
               .replace("STRIPE_SECRET_KEY=\n", "STRIPE_SECRET_KEY=sk_test_x\n")
               .replace("STRIPE_WEBHOOK_SECRET=\n", "STRIPE_WEBHOOK_SECRET=whsec_x\n"))
     env_file = tmp_path / ".env"

@@ -65,6 +65,8 @@ def make_settings(provider: str = "stars", **overrides) -> Settings:
         payment_provider=provider,
         stars_price=500,
         renewal_stars_price=280,
+        support_username="support_test",
+        instagram_username="insta_test",
         database_path=":memory:",
     )
     if provider == "stripe":

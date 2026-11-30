@@ -88,8 +88,9 @@ def complex_caption(number: int, total: int, spec: dict, rest: str) -> str:
 
 
 def load_content() -> tuple[dict, dict]:
-    with open(SEED / "posts.yaml", encoding="utf-8") as f:
-        posts = yaml.safe_load(f)
+    # The support contact is not in the repo, it comes from the same .env the bot uses
+    support = os.environ.get("SUPPORT_USERNAME") or "support"
+    posts = yaml.safe_load((SEED / "posts.yaml").read_text(encoding="utf-8").replace("{support}", support))
     with open(SEED / "complexes.yaml", encoding="utf-8") as f:
         complexes = yaml.safe_load(f)
     return posts, complexes

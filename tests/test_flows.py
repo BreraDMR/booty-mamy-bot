@@ -41,8 +41,8 @@ CLIENT_WELCOME = """👋 Добро пожаловать в фитнес шко�
 
 Тренируйся дома или в зале в удобное для тебя время
 
-🫂Поддержка: @kseniamoloz
-🖼️Инстаграм: @kseniamolo"""
+🫂Поддержка: @support_test
+🖼️Инстаграм: @insta_test"""
 
 CLIENT_BUY = """Твой курс: 
 ✔️20 мини-комплексов 
@@ -227,7 +227,7 @@ async def test_profile_inactive_for_new_user(stars):
     assert "⛔️ Статус: Не активен" in plain(msg.text)
     assert "Доступ закончился" not in msg.text
     assert button_texts(msg.reply_markup) == ["Купить курс", "Поддержка"]
-    assert button(msg.reply_markup, "Поддержка").url == "https://t.me/kseniamoloz"
+    assert button(msg.reply_markup, "Поддержка").url == "https://t.me/support_test"
 
 
 async def test_profile_active_after_purchase(stars):
@@ -502,7 +502,7 @@ async def test_unknown_text_and_cancel(stars):
 async def test_info_screen_and_back_button(stars):
     await stars.send_text(BUYER, "Информация")
     info = last_message(stars, BUYER)
-    assert "Возврат" in info.text and "@kseniamoloz" in info.text
+    assert "Возврат" in info.text and "@support_test" in info.text
     await stars.press(BUYER, "menu:home")
     assert last_message(stars, BUYER).text == CLIENT_WELCOME
 
@@ -592,4 +592,4 @@ async def test_info_has_renewal_and_refund_rules(stripe_bot):
     text = last_message(h, BUYER).text
     assert "37 дней с момента оплаты" in text
     assert "Продление — 30 дней за 550 Kč" in text
-    assert "Возврат оплаты не предусмотрен" in text and "@kseniamoloz" in text
+    assert "Возврат оплаты не предусмотрен" in text and "@support_test" in text

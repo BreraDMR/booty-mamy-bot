@@ -17,10 +17,15 @@ class Settings(BaseSettings):
     admin_ids: Annotated[list[int], NoDecode] = []  # comma separated: 111,222
     log_chat_id: int | None = None  # where error reports go; empty = only stdout
 
-    # Contacts shown in texts and buttons (usernames without @)
-    support_username: str = "kseniamoloz"
-    instagram_username: str = "kseniamolo"
+    # Contacts shown in texts and buttons (usernames without @). Real values live only in the server's .env
+    support_username: str
+    instagram_username: str
     privacy_policy_url: str | None = None
+    # Privacy policy controller (GDPR "správce"), filled into the /privacy page. Only in the server's .env, never in git
+    privacy_controller_name: str = ""
+    privacy_controller_id: str = ""  # IČO
+    privacy_controller_address: str = ""
+    privacy_controller_email: str = ""
 
     # Access rules
     paid_days: int = 30

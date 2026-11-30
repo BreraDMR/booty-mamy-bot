@@ -106,9 +106,10 @@ Copy `.env.example` to `.env` and fill it in.
 | `CHANNEL_ID` | yes | | Private channel id (`-100…`) |
 | `ADMIN_IDS` | yes | | Admin Telegram ids, comma separated |
 | `LOG_CHAT_ID` | no | | Chat for error reports |
-| `SUPPORT_USERNAME` | no | `kseniamoloz` | Support contact (without @), used in texts and buttons |
-| `INSTAGRAM_USERNAME` | no | `kseniamolo` | Instagram shown in the welcome text |
-| `PRIVACY_POLICY_URL` | no | | Privacy policy link on the "Информация" screen |
+| `SUPPORT_USERNAME` | yes | | Support contact (without @), used in texts and buttons |
+| `INSTAGRAM_USERNAME` | yes | | Instagram shown in the welcome text |
+| `PRIVACY_POLICY_URL` | no | | Privacy policy link on the "Информация" screen. With Stripe the bot serves the policy itself at `https://<your-domain>/privacy` ([`bot/assets/privacy.html`](bot/assets/privacy.html)) |
+| `PRIVACY_CONTROLLER_NAME` / `_ID` / `_ADDRESS` / `_EMAIL` | for `/privacy` | | Who the policy is issued to. Server `.env` only, never in git; the page is 404 until all four are set |
 | `PAYMENT_PROVIDER` | yes | `stripe` | `stars`, `stripe` or `test` (fake payments, test stand only) |
 | `PRICE_CZK` | no | `990` | Price for Stripe, whole crowns |
 | `STARS_PRICE` | for stars | | Price in Stars |
