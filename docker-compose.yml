@@ -10,9 +10,10 @@ services:
     volumes:
       - bot-data:/app/data
     # Stripe webhook (only used with PAYMENT_PROVIDER=stripe). Put HTTPS in front of it (Caddy, nginx...).
-    # WEBHOOK_PUBLISH_PORT in .env moves it if 8080 is taken on the host.
+    # WEBHOOK_PUBLISH_PORT in .env moves it if 8080 is taken on the host. WEBHOOK_PUBLISH_HOST is the host
+    # address it binds to: keep 127.0.0.1 unless the HTTPS proxy/tunnel runs elsewhere (e.g. in another container).
     ports:
-      - "127.0.0.1:${WEBHOOK_PUBLISH_PORT:-8080}:8080"
+      - "${WEBHOOK_PUBLISH_HOST:-127.0.0.1}:${WEBHOOK_PUBLISH_PORT:-8080}:8080"
     restart: unless-stopped
 
 volumes:

@@ -11,6 +11,8 @@ payment with Telegram Stars or Stripe, lets paying users into a private channel 
 for 550 Kč / 30 days. A test mode with fake payments is there
 for trying everything out before launch.
 
+Live bot: [@bootymamy_course_bot](https://t.me/bootymamy_course_bot).
+
 What it does:
 
 - Menu: **Купить курс**, **Мой профиль**, **Информация** (reply keyboard) + `/start`, `/profile`, `/help`, `/paysupport`.
@@ -118,7 +120,8 @@ Copy `.env.example` to `.env` and fill it in.
 | `STRIPE_SECRET_KEY` | for stripe | | Stripe secret key |
 | `STRIPE_WEBHOOK_SECRET` | for stripe | | Stripe webhook signing secret |
 | `WEBHOOK_HOST` / `WEBHOOK_PORT` / `WEBHOOK_PATH` | no | `0.0.0.0` / `8080` / `/stripe/webhook` | Where the webhook server listens |
-| `WEBHOOK_PUBLISH_PORT` | no | `8080` | Host port (127.0.0.1) docker compose publishes the webhook on |
+| `WEBHOOK_PUBLISH_PORT` | no | `8080` | Host port docker compose publishes the webhook on |
+| `WEBHOOK_PUBLISH_HOST` | no | `127.0.0.1` | Host address for that port; set the LAN address when the HTTPS tunnel runs in another container |
 | `PAID_DAYS` / `GIFT_DAYS` | no | `30` / `7` | Access = paid + gift days |
 | `REMIND_DAYS_BEFORE` | no | `3` | First reminder, days before the end |
 | `REFERRAL_DISCOUNT_PERCENT` / `REFERRAL_BONUS_DAYS` | no | `10` / `7` | Referral rules |
