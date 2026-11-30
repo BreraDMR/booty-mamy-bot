@@ -318,8 +318,8 @@ class Services:
         link = referral_link(await self.bot_username(), user_id)
         percent = self.settings.referral_discount_percent
         bonus = self.days(self.settings.referral_bonus_days)
-        text = texts.REFERRAL.format(percent=percent, bonus_days=bonus, link=html.escape(link))
         share = texts.REFERRAL_SHARE_TEXT.format(percent=percent)
+        text = texts.REFERRAL.format(percent=percent, bonus_days=bonus, link=html.escape(link), share_text=share)
         return text, keyboards.referral(link, share)
 
     # --- channel ------------------------------------------------------------------------------

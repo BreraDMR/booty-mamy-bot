@@ -321,6 +321,7 @@ async def test_referral_purchase_891_and_bonus_for_inviter(stripe_bot):
     await h.press(inviter, "ref:show")
     ref_msg = last_message(h, inviter)
     assert "https://t.me/booty_mamy_test_bot?start=ref_700" in ref_msg.text
+    assert "Готовый текст для подруги" in ref_msg.text and "скидка 10% на курс" in ref_msg.text
     assert button_texts(ref_msg.reply_markup) == ["Отправить подруге", "Вернуться"]
 
     await h.send_text(friend, "/start ref_700")
