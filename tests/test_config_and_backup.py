@@ -25,6 +25,22 @@ def test_settings_from_env(monkeypatch):
     assert s.support_username == "kseniamoloz" and s.instagram_username == "kseniamolo"
 
 
+def test_env_example_loads_once_secrets_are_filled(tmp_path):
+    from pathlib import Path
+
+    example = (Path(__file__).parent.parent / ".env.example").read_text()
+    filled = (example.replace("BOT_TOKEN=\n", "BOT_TOKEN=123:abc\n")
+              .replace("CHANNEL_ID=\n", "CHANNEL_ID=-1001\n")
+              .replace("ADMIN_IDS=\n", "ADMIN_IDS=1\n")
+              .replace("STRIPE_SECRET_KEY=\n", "STRIPE_SECRET_KEY=sk_test_x\n")
+              .replace("STRIPE_WEBHOOK_SECRET=\n", "STRIPE_WEBHOOK_SECRET=whsec_x\n"))
+    env_file = tmp_path / ".env"
+    env_file.write_text(filled)
+    s = Settings(_env_file=str(env_file))
+    assert s.payment_provider == "stripe" and s.price_czk == 990 and s.stars_price == 0
+    assert s.privacy_policy_url is None and s.log_chat_id is None
+
+
 def test_provider_requires_its_settings():
     with pytest.raises(ValidationError):
         Settings(_env_file=None, bot_token="1:a", channel_id=-1, payment_provider="stripe")

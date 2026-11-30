@@ -11,7 +11,7 @@ CMD ["python", "-m", "bot"]
 # Test image: docker build --target test -t booty-mamy-bot-test . && docker run --rm booty-mamy-bot-test
 FROM base AS test
 USER root
-COPY requirements-dev.txt pytest.ini ./
+COPY requirements-dev.txt pytest.ini .env.example ./
 RUN pip install -r requirements-dev.txt
 COPY tests ./tests
 USER app

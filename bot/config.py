@@ -60,6 +60,11 @@ class Settings(BaseSettings):
     def _empty_is_none(cls, value):
         return None if value == "" else value
 
+    @field_validator("stars_price", mode="before")
+    @classmethod
+    def _empty_is_zero(cls, value):
+        return 0 if value == "" else value
+
     @model_validator(mode="after")
     def _check_provider(self):
         if self.payment_provider == "stars" and self.stars_price <= 0:
