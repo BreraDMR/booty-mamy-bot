@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import html
 import logging
+import re
 
 from aiogram import Dispatcher
 from aiogram.types import ErrorEvent
@@ -14,6 +15,12 @@ from .handlers import admin, channel, common, purchase
 from .services import Services
 
 log = logging.getLogger(__name__)
+TOKEN_RE = re.compile(r"\d{5,}:[A-Za-z0-9_-]{20,}")
+
+
+def scrub(text: str, token: str) -> str:
+    """Error texts can carry Bot API URLs, and those URLs carry the token. Cut it out."""
+    return TOKEN_RE.sub("<token>", text.replace(token, "<token>"))
 
 
 def build_dispatcher(services: Services) -> Dispatcher:
@@ -36,7 +43,9 @@ def build_dispatcher(services: Services) -> Dispatcher:
     async def on_error(event: ErrorEvent) -> bool:
         log.exception("update %s failed", event.update.update_id, exc_info=event.exception)
         # Short report for the admin chat: exception type and message only, no tokens or update dumps
-        report = texts.ADMIN_ERROR.format(error=html.escape(f"{type(event.exception).__name__}: {event.exception}"[:500]))
+        token = services.settings.bot_token.get_secret_value()
+        details = scrub(f"{type(event.exception).__name__}: {event.exception}", token)[:500]
+        report = texts.ADMIN_ERROR.format(error=html.escape(details))
         if services.settings.log_chat_id:
             await services.safe_send(services.settings.log_chat_id, report)
         user = None

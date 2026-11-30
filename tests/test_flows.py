@@ -444,3 +444,34 @@ async def test_stripe_cancel_return_shows_retry(stripe_bot):
     msg = last_message(stripe_bot, BUYER)
     assert msg.text.startswith("Оплата не прошла")
     assert button_texts(msg.reply_markup) == ["Повторить оплату"]
+
+
+async def test_lost_channel_rights_are_reported_and_retried(stars):
+    from aiogram.exceptions import TelegramForbiddenError
+    from aiogram.methods import BanChatMember as Ban
+
+    h = stars
+    await h.send_text(BUYER, "/start")
+    await buy_with_stars(h, BUYER, "c1")
+    await h.send_text(ADMIN_ID, "/setend 501 22.11.2026")
+    h.session.fail_for[Ban] = TelegramForbiddenError(method=Ban(chat_id=CHANNEL_ID, user_id=BUYER), message="not enough rights")
+    assert (await h.services.run_tick())["expired"] == 0
+    assert any("нет прав" in t for t in h.session.texts_to(ADMIN_ID))
+    del h.session.fail_for[Ban]
+    assert (await h.services.run_tick())["expired"] == 1, "picked up again once rights are back"
+
+
+async def test_unexpected_error_gives_user_a_human_message(stars):
+    from aiogram.methods import GetMe
+
+    h = stars
+    await h.send_text(BUYER, "/start")
+    h.services._bot_username = None
+    h.services.settings.log_chat_id = 999
+    token = h.settings.bot_token.get_secret_value()
+    h.session.fail_for[GetMe] = RuntimeError(f"boom https://api.telegram.org/bot{token}/getMe")
+    await h.press(BUYER, "ref:show")
+    msg = last_message(h, BUYER)
+    assert msg.text == h.services.t(texts.ERROR_GENERIC)
+    report = last_message(h, 999).text
+    assert "boom" in report and token not in report and "&lt;token&gt;" in report
