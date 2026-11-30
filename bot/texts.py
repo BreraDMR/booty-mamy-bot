@@ -285,6 +285,7 @@ ADMIN_BROADCAST_ASK_TEXT = (
 )
 ADMIN_BROADCAST_PREVIEW = "Вот так получат <b>{count}</b> чел. ({audience}). Отправляем?"
 ADMIN_BTN_SEND = "Отправить"
+ADMIN_BROADCAST_SENDING = "Отправляю рассылку ({audience})… Итог пришлю отдельным сообщением."
 ADMIN_BROADCAST_DONE = "Рассылка закончена: доставлено {sent}, не доставлено {failed}."
 ADMIN_BROADCAST_EMPTY = "В этой аудитории пока никого нет."
 
