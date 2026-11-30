@@ -1,0 +1,67 @@
+"""Wiring: dispatcher with routers, middleware, error reporting and the background scheduler."""
+
+from __future__ import annotations
+
+import asyncio
+import html
+import logging
+
+from aiogram import Dispatcher
+from aiogram.types import ErrorEvent
+
+from . import texts
+from .handlers import admin, channel, common, purchase
+from .services import Services
+
+log = logging.getLogger(__name__)
+
+
+def build_dispatcher(services: Services) -> Dispatcher:
+    dp = Dispatcher()
+    dp["services"] = services
+
+    middleware = common.UserMiddleware()
+    dp.message.outer_middleware(middleware)
+    dp.callback_query.outer_middleware(middleware)
+
+    # Order matters: admin first (its filters let only admins in), the catch-all last
+    dp.include_router(admin.build_router(services.settings.admin_ids))
+    dp.include_router(purchase.router)
+    dp.include_router(channel.build_router(services.settings.channel_id))
+    dp.include_router(common.router)
+    dp.include_router(common.fallback_router)
+
+    @dp.errors()
+    async def on_error(event: ErrorEvent) -> bool:
+        log.exception("update %s failed", event.update.update_id, exc_info=event.exception)
+        # Short report for the admin chat: exception type and message only, no tokens or update dumps
+        report = texts.ADMIN_ERROR.format(error=html.escape(f"{type(event.exception).__name__}: {event.exception}"[:500]))
+        if services.settings.log_chat_id:
+            await services.safe_send(services.settings.log_chat_id, report)
+        user = None
+        if event.update.message:
+            user = event.update.message.from_user
+        elif event.update.callback_query:
+            user = event.update.callback_query.from_user
+        if user is not None:
+            await services.safe_send(user.id, services.t(texts.ERROR_GENERIC))
+        return True
+
+    return dp
+
+
+async def scheduler_loop(services: Services, interval: int) -> None:
+    """Reminders, removals and the daily backup. Runs inside the bot process (TZ p.37)."""
+    while True:
+        try:
+            stats = await services.run_tick()
+            if any(stats.values()):
+                log.info("scheduler tick: %s", stats)
+            backup = await services.daily_backup()
+            if backup:
+                log.info("database backup saved to %s", backup)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("scheduler tick failed")
+        await asyncio.sleep(interval)
