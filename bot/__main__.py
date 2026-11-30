@@ -9,28 +9,16 @@ import logging
 from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.types import BotCommand, BotCommandScopeChat, BotCommandScopeDefault
 from aiohttp import web
 
 from .app import build_dispatcher, scheduler_loop
 from .config import Settings
 from .db import Database
 from .payments.stripe_provider import StripeGateway, build_webhook_app
+from .profile_setup import sync_profile
 from .services import Services
 
 log = logging.getLogger("bot")
-
-USER_COMMANDS = [
-    BotCommand(command="start", description="Главное меню"),
-    BotCommand(command="profile", description="Мой профиль и доступ"),
-    BotCommand(command="help", description="Информация о курсе"),
-    BotCommand(command="paysupport", description="Помощь с оплатой"),
-]
-ADMIN_COMMANDS = USER_COMMANDS + [
-    BotCommand(command="admin", description="Статистика и управление"),
-    BotCommand(command="find", description="Найти покупательницу"),
-    BotCommand(command="broadcast", description="Рассылка"),
-]
 
 
 def warn_if_test_payments(settings: Settings) -> bool:
@@ -67,10 +55,13 @@ async def main() -> None:
     except Exception:
         log.exception("could not create the channel invite link - is the bot an admin of CHANNEL_ID with 'invite users' right?")
 
-    await bot.set_my_commands(USER_COMMANDS, scope=BotCommandScopeDefault())
-    for admin_id in settings.admin_ids:
-        with contextlib.suppress(Exception):
-            await bot.set_my_commands(ADMIN_COMMANDS, scope=BotCommandScopeChat(chat_id=admin_id))
+    try:
+        changed = await sync_profile(bot, settings.admin_ids)
+        if changed:
+            log.info("bot profile updated: %s", ", ".join(changed))
+    except Exception:
+        # Name/description are cosmetics, the bot works without them
+        log.exception("could not update the bot profile")
 
     runner = None
     if gateway is not None:

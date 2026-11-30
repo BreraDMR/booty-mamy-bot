@@ -7,6 +7,26 @@ Rules for editing:
 - Screens marked "client text" are the owner's wording, word for word. Change them only when she asks.
 """
 
+# --- Bot profile (what people see before pressing Start) -------------------------------------
+# Set by the bot on start (python -m bot.profile_setup does it by hand). Limits: name 64,
+# description 512, short description 120 characters.
+
+BOT_NAME = "Booty Mamy"
+BOT_DESCRIPTION = (
+    "Привет! 🫶 Это бот фитнес школы Booty Mamy.\n"
+    "\n"
+    "20 мини-комплексов по 10 минут на ягодицы, пресс и осанку — для мам, у которых мало времени, "
+    "но много желания вернуть себе сильное тело.\n"
+    "\n"
+    "Здесь можно:\n"
+    "✔️ купить курс и сразу попасть в закрытый канал с видео\n"
+    "✔️ посмотреть, сколько дней доступа осталось\n"
+    "✔️ пригласить подругу со скидкой −10%\n"
+    "\n"
+    "Жми кнопку внизу — и начнём 🥳"
+)
+BOT_SHORT_DESCRIPTION = "Фитнес школа Booty Mamy 🫶 20 мини-комплексов по 10 минут для мам: ягодицы, пресс, осанка"
+
 # --- Main menu (reply keyboard under the input field) ---------------------------------------
 
 BTN_BUY = "Купить курс"

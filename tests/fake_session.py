@@ -15,12 +15,28 @@ from aiogram.methods import (
     EditMessageMedia,
     EditMessageText,
     GetMe,
+    GetMyDescription,
+    GetMyName,
+    GetMyShortDescription,
     SendInvoice,
     SendMessage,
     SendPhoto,
+    SetMyDescription,
+    SetMyName,
+    SetMyShortDescription,
     TelegramMethod,
 )
-from aiogram.types import Chat, ChatInviteLink, Message, MessageId, PhotoSize, User
+from aiogram.types import (
+    BotDescription,
+    BotName,
+    BotShortDescription,
+    Chat,
+    ChatInviteLink,
+    Message,
+    MessageId,
+    PhotoSize,
+    User,
+)
 
 BOT_USER = User(id=4242, is_bot=True, first_name="Booty Mamy", username="booty_mamy_test_bot")
 INVITE_LINK = "https://t.me/+FAKEjoinRequestLink"
@@ -32,6 +48,7 @@ class FakeSession(BaseSession):
         self.calls: list[TelegramMethod] = []
         self._ids = itertools.count(1000)
         self.fail_for: dict[type, Exception] = {}  # method class -> exception to raise
+        self.profile = {"name": "", "description": "", "short_description": ""}  # what setMyName & co stored
 
     async def close(self) -> None:  # nothing to close
         pass
@@ -59,6 +76,18 @@ class FakeSession(BaseSession):
             raise self.fail_for[type(method)]
         if isinstance(method, GetMe):
             return BOT_USER
+        if isinstance(method, GetMyName):
+            return BotName(name=self.profile["name"])
+        if isinstance(method, GetMyDescription):
+            return BotDescription(description=self.profile["description"])
+        if isinstance(method, GetMyShortDescription):
+            return BotShortDescription(short_description=self.profile["short_description"])
+        if isinstance(method, SetMyName):
+            self.profile["name"] = method.name
+        if isinstance(method, SetMyDescription):
+            self.profile["description"] = method.description
+        if isinstance(method, SetMyShortDescription):
+            self.profile["short_description"] = method.short_description
         if isinstance(method, (SendMessage, SendInvoice)):
             return self._message(method.chat_id, getattr(method, "text", None))
         if isinstance(method, SendPhoto):
