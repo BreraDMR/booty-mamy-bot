@@ -20,6 +20,10 @@ log = logging.getLogger(__name__)
 SERVICES_KEY = web.AppKey("services", object)
 
 
+# Marks the Checkout Sessions this bot created, so sessions of other shops on the same account are skipped
+SOURCE = "booty-mamy-bot"
+
+
 class StripeGateway:
     def __init__(self, secret_key: str, webhook_secret: str):
         self.secret_key = secret_key
@@ -29,7 +33,7 @@ class StripeGateway:
         self, *, order_id: str, user_id: int, amount_czk: int, product_name: str, success_url: str, cancel_url: str
     ) -> str:
         """Create a one-off Checkout Session and return its payment page URL."""
-        meta = {"order_id": order_id, "user_id": str(user_id)}
+        meta = {"source": SOURCE, "order_id": order_id, "user_id": str(user_id)}
         session = await asyncio.to_thread(
             stripe.checkout.Session.create,
             api_key=self.secret_key,
@@ -71,6 +75,10 @@ async def handle_event(services: "Services", event: dict) -> str:
     kind = event.get("type")
     session = (event.get("data") or {}).get("object") or {}
     meta = session.get("metadata") or {}
+    if meta.get("source") != SOURCE:
+        # The owner's Stripe account also sells through other shops (GetCourse etc.) and their
+        # sessions come to this webhook too. Not ours -> not a word to anyone.
+        return "not_ours"
     order_id = meta.get("order_id") or session.get("client_reference_id")
     try:
         user_id = int(meta.get("user_id", ""))

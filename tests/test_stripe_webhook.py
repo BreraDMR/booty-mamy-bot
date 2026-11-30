@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import time
+from types import SimpleNamespace
 
 from aiogram.methods import SendMessage
 from aiohttp.test_utils import TestClient, TestServer
@@ -36,7 +37,7 @@ def session_completed(order_id: str, user_id: int, amount_halere: int, session_i
             "currency": "czk",
             "payment_status": payment_status,
             "client_reference_id": order_id,
-            "metadata": {"order_id": order_id, "user_id": str(user_id)},
+            "metadata": {"source": "booty-mamy-bot", "order_id": order_id, "user_id": str(user_id)},
         }},
     }
 
@@ -148,3 +149,16 @@ async def test_privacy_policy_page_is_filled_from_settings(stripe_bot):
     assert "Jana &lt;Testová&gt;" in page and "IČO 12345678" in page and "mailto:jana@example.com" in page
     assert "https://t.me/support_test" in page
     assert "{controller_" not in page and "{support}" not in page
+
+
+async def test_sessions_of_other_shops_on_the_same_account_are_ignored(stripe_bot):
+    # The owner's Stripe also has GetCourse: its sessions come here, even with a user_id in metadata
+    h = stripe_bot
+    for kind in ("checkout.session.completed", "checkout.session.expired"):
+        event = session_completed("gc-123", 501, 99000, f"cs_getcourse_{kind}", kind=kind)
+        event["data"]["object"]["metadata"] = {"user_id": "501", "order_id": "gc-123"}
+        h.session.clear()
+        status, _ = await post_event(h, event)
+        assert status == 200
+        assert not h.session.of(SendMessage), "no messages to anyone, admins included"
+    assert not (await h.db.get_user(501) or SimpleNamespace(access_end=None)).access_end

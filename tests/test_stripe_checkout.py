@@ -56,4 +56,5 @@ async def test_checkout_session_request_is_czk_with_idempotency_key(recorder):
     assert form["line_items[0][price_data][currency]"] == ["czk"]
     assert form["line_items[0][price_data][unit_amount]"] == ["89100"]
     assert form["metadata[order_id]"] == ["abc123"] and form["metadata[user_id]"] == ["501"]
+    assert form["metadata[source]"] == ["booty-mamy-bot"]
     assert form["client_reference_id"] == ["abc123"]
