@@ -86,6 +86,7 @@ class Harness:
         self.dp = build_dispatcher(self.services)
         self._update_ids = itertools.count(1)
         self._message_ids = itertools.count(1)
+        self._profiles: dict[int, dict] = {}  # last name/username each test user "had"
 
     async def start(self):
         await self.db.connect()
@@ -95,9 +96,11 @@ class Harness:
 
     # --- update builders ---------------------------------------------------------------------
 
-    @staticmethod
-    def user(user_id: int, first_name: str = "Анна", username: str | None = None) -> User:
-        return User(id=user_id, is_bot=False, first_name=first_name, username=username)
+    def user(self, user_id: int, **kwargs) -> User:
+        # Telegram sends the current name/username with every update, so keep them between calls
+        profile = self._profiles.setdefault(user_id, {"first_name": "Анна", "username": None})
+        profile.update(kwargs)
+        return User(id=user_id, is_bot=False, **profile)
 
     def _date(self) -> datetime:
         return self.clock()

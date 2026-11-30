@@ -25,11 +25,12 @@ def build_dispatcher(services: Services) -> Dispatcher:
     dp.callback_query.outer_middleware(middleware)
 
     # Order matters: admin first (its filters let only admins in), the catch-all last
+    menu, fallback = common.build_routers()
     dp.include_router(admin.build_router(services.settings.admin_ids))
-    dp.include_router(purchase.router)
+    dp.include_router(purchase.build_router())
     dp.include_router(channel.build_router(services.settings.channel_id))
-    dp.include_router(common.router)
-    dp.include_router(common.fallback_router)
+    dp.include_router(menu)
+    dp.include_router(fallback)
 
     @dp.errors()
     async def on_error(event: ErrorEvent) -> bool:

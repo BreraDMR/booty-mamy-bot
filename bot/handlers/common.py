@@ -45,10 +45,6 @@ class UserMiddleware(BaseMiddleware):
         return await handler(event, data)
 
 
-router = Router(name="common")
-router.message.filter(F.chat.type == "private")
-
-
 async def edit_or_send(callback: CallbackQuery, text: str, markup: InlineKeyboardMarkup | None) -> None:
     """In-flow navigation edits the same message; if that's impossible, send a new one."""
     message = callback.message
@@ -100,7 +96,6 @@ def info_screen(services: Services) -> tuple[str, InlineKeyboardMarkup]:
 
 # --- commands and menu buttons -------------------------------------------------------------------
 
-@router.message(CommandStart())
 async def cmd_start(message: Message, command: CommandObject, state: FSMContext, services: Services, db_user: User):
     await state.clear()
     payload = command.args or ""
@@ -118,32 +113,24 @@ async def cmd_start(message: Message, command: CommandObject, state: FSMContext,
     await message.answer(welcome_text(services), reply_markup=keyboards.main_menu())
 
 
-@router.message(Command("buy"))
-@router.message(F.text == texts.BTN_BUY)
 async def show_buy(message: Message, services: Services):
     await message.answer(buy_text(services), reply_markup=keyboards.buy())
 
 
-@router.message(Command("profile"))
-@router.message(F.text == texts.BTN_PROFILE)
 async def show_profile(message: Message, services: Services, db_user: User):
     text, markup = await profile_screen(services, db_user)
     await message.answer(text, reply_markup=markup)
 
 
-@router.message(Command("help"))
-@router.message(F.text == texts.BTN_INFO)
 async def show_info(message: Message, services: Services):
     text, markup = info_screen(services)
     await message.answer(text, reply_markup=markup)
 
 
-@router.message(Command("paysupport"))
 async def cmd_paysupport(message: Message, services: Services):
     await message.answer(services.t(texts.PAYSUPPORT), reply_markup=keyboards.main_menu())
 
 
-@router.message(Command("cancel"))
 async def cmd_cancel(message: Message, state: FSMContext):
     had_state = await state.get_state() is not None
     await state.clear()
@@ -152,26 +139,22 @@ async def cmd_cancel(message: Message, state: FSMContext):
 
 # --- inline navigation ----------------------------------------------------------------------------
 
-@router.callback_query(F.data == keyboards.CB_HOME)
 async def cb_home(callback: CallbackQuery, services: Services):
     await callback.answer()
     await edit_or_send(callback, welcome_text(services), None)
 
 
-@router.callback_query(F.data == keyboards.CB_BUY_OPEN)
 async def cb_buy_open(callback: CallbackQuery, services: Services):
     await callback.answer()
     await edit_or_send(callback, buy_text(services), keyboards.buy())
 
 
-@router.callback_query(F.data == keyboards.CB_PROFILE)
 async def cb_profile(callback: CallbackQuery, services: Services, db_user: User):
     await callback.answer()
     text, markup = await profile_screen(services, db_user)
     await edit_or_send(callback, text, markup)
 
 
-@router.callback_query(F.data == keyboards.CB_REFERRAL)
 async def cb_referral(callback: CallbackQuery, services: Services):
     await callback.answer()
     text, markup = await services.referral_text(callback.from_user.id)
@@ -180,18 +163,38 @@ async def cb_referral(callback: CallbackQuery, services: Services):
 
 # --- the very last resort -------------------------------------------------------------------------
 
-fallback_router = Router(name="fallback")
-fallback_router.message.filter(F.chat.type == "private")
-
-
-@fallback_router.message()
 async def unknown_input(message: Message, services: Services):
     await message.answer(services.t(texts.UNKNOWN_INPUT), reply_markup=keyboards.main_menu())
 
 
-@fallback_router.callback_query()
 async def unknown_callback(callback: CallbackQuery, services: Services, db_user: User):
     # A button from a very old message. Say so and show the current profile instead of silence.
     await callback.answer(texts.STALE_BUTTON)
     text, markup = await profile_screen(services, db_user)
     await callback.bot.send_message(callback.from_user.id, text, reply_markup=markup)
+
+
+def build_routers() -> tuple[Router, Router]:
+    """Fresh routers every time (aiogram routers can't be attached to two dispatchers)."""
+    router = Router(name="common")
+    router.message.filter(F.chat.type == "private")
+    router.message.register(cmd_start, CommandStart())
+    router.message.register(show_buy, Command("buy"))
+    router.message.register(show_buy, F.text == texts.BTN_BUY)
+    router.message.register(show_profile, Command("profile"))
+    router.message.register(show_profile, F.text == texts.BTN_PROFILE)
+    router.message.register(show_info, Command("help"))
+    router.message.register(show_info, F.text == texts.BTN_INFO)
+    router.message.register(cmd_paysupport, Command("paysupport"))
+    router.message.register(cmd_cancel, Command("cancel"))
+    router.callback_query.register(cb_home, F.data == keyboards.CB_HOME)
+    router.callback_query.register(cb_buy_open, F.data == keyboards.CB_BUY_OPEN)
+    router.callback_query.register(cb_profile, F.data == keyboards.CB_PROFILE)
+    router.callback_query.register(cb_referral, F.data == keyboards.CB_REFERRAL)
+
+    # The catch-all goes into the dispatcher last
+    fallback = Router(name="fallback")
+    fallback.message.filter(F.chat.type == "private")
+    fallback.message.register(unknown_input)
+    fallback.callback_query.register(unknown_callback)
+    return router, fallback

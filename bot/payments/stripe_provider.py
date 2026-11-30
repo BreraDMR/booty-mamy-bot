@@ -109,9 +109,13 @@ async def webhook_view(request: web.Request) -> web.Response:
     return web.Response(text="ok")
 
 
+async def health_view(_: web.Request) -> web.Response:
+    return web.Response(text="ok")
+
+
 def build_webhook_app(services: "Services", path: str) -> web.Application:
     app = web.Application()
     app[SERVICES_KEY] = services
     app.router.add_post(path, webhook_view)
-    app.router.add_get("/health", lambda _: web.Response(text="ok"))
+    app.router.add_get("/health", health_view)
     return app

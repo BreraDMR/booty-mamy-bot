@@ -14,10 +14,8 @@ from ..services import Services
 from .common import edit_or_send
 
 log = logging.getLogger(__name__)
-router = Router(name="purchase")
 
 
-@router.callback_query(F.data == keyboards.CB_BUY_PAY)
 async def cb_go_to_payment(callback: CallbackQuery, services: Services, db_user: User):
     now = services.clock()
     if db_user.access.is_active(now):
@@ -30,7 +28,6 @@ async def cb_go_to_payment(callback: CallbackQuery, services: Services, db_user:
     await _checkout(callback, services, db_user)
 
 
-@router.callback_query(F.data == keyboards.CB_BUY_CONFIRM)
 async def cb_confirm(callback: CallbackQuery, services: Services, db_user: User):
     await _checkout(callback, services, db_user)
 
@@ -46,7 +43,6 @@ async def _checkout(callback: CallbackQuery, services: Services, user: User) -> 
         )
 
 
-@router.pre_checkout_query()
 async def on_pre_checkout(query: PreCheckoutQuery, services: Services):
     # Telegram gives us 10 seconds here, so only a quick database check, no delivery
     ok = await services.check_pre_checkout(
@@ -58,7 +54,6 @@ async def on_pre_checkout(query: PreCheckoutQuery, services: Services):
         await query.answer(ok=False, error_message=texts.PRECHECKOUT_STALE)
 
 
-@router.message(F.successful_payment)
 async def on_successful_payment(message: Message, services: Services):
     payment = message.successful_payment
     payload = payment.invoice_payload
@@ -70,3 +65,12 @@ async def on_successful_payment(message: Message, services: Services):
         amount=payment.total_amount,
         currency=payment.currency,
     )
+
+
+def build_router() -> Router:
+    router = Router(name="purchase")
+    router.callback_query.register(cb_go_to_payment, F.data == keyboards.CB_BUY_PAY)
+    router.callback_query.register(cb_confirm, F.data == keyboards.CB_BUY_CONFIRM)
+    router.pre_checkout_query.register(on_pre_checkout)
+    router.message.register(on_successful_payment, F.successful_payment)
+    return router

@@ -28,7 +28,8 @@ BUYER = 501
 STRANGER = 502
 
 # The owner's texts exactly as she sent them (U+FEFF removed). The bot must show these word for word.
-CLIENT_WELCOME = """👋 Добро пожаловать в фитнес школу Booty Mamy
+# Careful: three lines end with a space in her original ("Booty Mamy ", "Твой курс: ", "мини-комплексов ").
+CLIENT_WELCOME = """👋 Добро пожаловать в фитнес школу Booty Mamy 
 
 Здесь ты найдёшь 20 онлайн мини-комплексов упражнений, которые помогут укрепить мышцы живота и ягодиц, улучшить осанку, развить мобильность и сделать тело сильнее и функциональнее
 
@@ -39,8 +40,8 @@ CLIENT_WELCOME = """👋 Добро пожаловать в фитнес шко�
 🫂Поддержка: @kseniamoloz
 🖼️Инстаграм: @kseniamolo"""
 
-CLIENT_BUY = """Твой курс:
-✔️20 мини-комплексов
+CLIENT_BUY = """Твой курс: 
+✔️20 мини-комплексов 
 ✔️Короткие тренировки по 10 минут
 ✔️Работа над мышцами живота и ягодицами
 ✔️Улучшение осанки
