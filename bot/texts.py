@@ -148,6 +148,22 @@ PROFILE_INACTIVE = (
 )
 # Added under PROFILE_INACTIVE when there was access before (TZ p.11)
 PROFILE_ENDED_LINE = "\nДоступ закончился: {end}"
+# The profile is a picture drawn by the bot (bot/branding.py). These are the words on it,
+# the same as in the client text above. The caption under the picture is short.
+PROFILE_CAPTION_ACTIVE = "<b>Твой профиль Booty Mamy</b>\nДоступ активен до {end} 🫶"
+CARD_BRAND = "Booty Mamy"
+CARD_TITLE = "Твой профиль"
+CARD_SECTION = "Информация о курсе"
+CARD_START = "Дата начала"
+CARD_END = "Дата окончания"
+CARD_STATUS = "Статус доступа"
+CARD_ACTIVE = "Активен"
+CARD_INACTIVE = "Не активен"
+CARD_LEFT = "До окончания доступа осталось"
+CARD_COURSE = "Твой курс"
+CARD_COURSE_VALUE = "20 мини-комплексов"
+CARD_ENDED = "Доступ закончился"
+CARD_INACTIVE_HINT = "Нажми «Купить курс» — доступ к тренировкам откроется сразу после оплаты"
 BTN_TRAININGS = "Перейти к тренировкам"
 BTN_INVITE = "Пригласить друга −10%"
 BTN_SUPPORT = "Поддержка"
