@@ -7,12 +7,16 @@
 
 Telegram bot for the Booty Mamy fitness school. It sells the course (20 short workouts), takes the
 payment with Telegram Stars or Stripe, lets paying users into a private channel for 37 days
-(30 paid + 7 gift) and removes them when the access ends.
+(30 paid + 7 gift) and removes them when the access ends. A test mode with fake payments is there
+for trying everything out before launch.
 
 What it does:
 
 - Menu: **Купить курс**, **Мой профиль**, **Информация** (reply keyboard) + `/start`, `/profile`, `/help`, `/paysupport`.
-- Payment: Telegram Stars (`XTR` invoice) or Stripe Checkout in CZK, switched by `PAYMENT_PROVIDER`.
+- Brand look: `/start` comes with a banner, "Купить курс" with a cover, and **the profile is a picture card**
+  drawn for every user (dates, status, days left), like the owner's mock-up. If drawing fails, the text profile is shown.
+- Payment: Telegram Stars (`XTR` invoice) or Stripe Checkout in CZK, switched by `PAYMENT_PROVIDER`
+  (`test` = fake payments for a test stand, see below).
   Access is granted only after the payment is confirmed (`successful_payment` / Stripe webhook).
 - Channel: users get in by **join request only**; the bot approves people with active access and declines everyone else.
   When access ends the bot removes the user (ban + unban, so she can come back after paying).
@@ -32,7 +36,9 @@ UI choices made where the spec was silent are listed in [`docs/ui-decisions.md`]
 ### 1. Bot
 
 1. Create a bot with [@BotFather](https://t.me/BotFather) (`/newbot`), copy the token into `BOT_TOKEN`.
-2. Optional: set the name, description and avatar in BotFather. Commands are set by the bot itself on start.
+2. Name, description, short description and commands are set by the bot itself on start (texts in
+   [`bot/texts.py`](bot/texts.py), it only changes what differs). The avatar is uploaded once by hand:
+   `python -m bot.profile_setup --photo` (or `docker compose exec bot python -m bot.profile_setup --photo`).
 
 ### 2. Private channel
 
@@ -72,6 +78,20 @@ applied once per Checkout Session id. After paying, Stripe sends the user back t
 Switching provider = change `PAYMENT_PROVIDER` (and its keys) and restart. Old orders keep working:
 each payment is matched to the order it was created for.
 
+### Test mode (`PAYMENT_PROVIDER=test`)
+
+For a test stand, so people can walk the whole path without paying. Never for real users.
+
+- "Перейти к оплате" creates the same server-side order as a real payment (price, referral discount),
+  but instead of an invoice the bot sends "🧪 Тестовый режим: деньги не списываются" with a
+  **💳 Оплатить (тест)** button.
+- The button goes through the same code as a confirmed payment: access is granted once per payment id
+  `test-<uuid>` (derived from the order, so a double tap pays nothing twice), the success message,
+  the channel link, the admin notification ("Тест"), the referral bonus.
+- Can't be switched on by accident: the default is `stripe`, the bot writes a warning to the log on every
+  start, and with `stars`/`stripe` the test button handler doesn't exist at all (a crafted callback gets
+  the "stale button" answer). Test payments show up in `/admin` revenue like real ones - it's a test stand.
+
 ## Environment variables
 
 Copy `.env.example` to `.env` and fill it in.
@@ -85,12 +105,13 @@ Copy `.env.example` to `.env` and fill it in.
 | `SUPPORT_USERNAME` | no | `kseniamoloz` | Support contact (without @), used in texts and buttons |
 | `INSTAGRAM_USERNAME` | no | `kseniamolo` | Instagram shown in the welcome text |
 | `PRIVACY_POLICY_URL` | no | | Privacy policy link on the "Информация" screen |
-| `PAYMENT_PROVIDER` | yes | `stripe` | `stars` or `stripe` |
+| `PAYMENT_PROVIDER` | yes | `stripe` | `stars`, `stripe` or `test` (fake payments, test stand only) |
 | `PRICE_CZK` | no | `990` | Price for Stripe, whole crowns |
 | `STARS_PRICE` | for stars | | Price in Stars |
 | `STRIPE_SECRET_KEY` | for stripe | | Stripe secret key |
 | `STRIPE_WEBHOOK_SECRET` | for stripe | | Stripe webhook signing secret |
 | `WEBHOOK_HOST` / `WEBHOOK_PORT` / `WEBHOOK_PATH` | no | `0.0.0.0` / `8080` / `/stripe/webhook` | Where the webhook server listens |
+| `WEBHOOK_PUBLISH_PORT` | no | `8080` | Host port (127.0.0.1) docker compose publishes the webhook on |
 | `PAID_DAYS` / `GIFT_DAYS` | no | `30` / `7` | Access = paid + gift days |
 | `REMIND_DAYS_BEFORE` | no | `3` | First reminder, days before the end |
 | `REFERRAL_DISCOUNT_PERCENT` / `REFERRAL_BONUS_DAYS` | no | `10` / `7` | Referral rules |
@@ -107,6 +128,7 @@ docker compose logs -f bot
 ```
 
 The database and backups live in the `bot-data` volume. The container restarts by itself (`restart: unless-stopped`).
+The bot uses long polling, no public URL is needed (except the Stripe webhook with `PAYMENT_PROVIDER=stripe`).
 
 Without Docker (Python 3.12):
 
@@ -114,6 +136,61 @@ Without Docker (Python 3.12):
 pip install -r requirements.txt
 python -m bot
 ```
+
+### Deploy and update on a server
+
+```bash
+git clone https://github.com/BreraDMR/booty-mamy-bot.git /opt/booty-mamy-bot
+cd /opt/booty-mamy-bot
+cp .env.example .env && chmod 600 .env   # fill it in
+./deploy.sh
+```
+
+`deploy.sh` does `git pull --ff-only`, rebuilds and restarts the container, removes old images of
+this project only and prints the last log lines. Run it again after every push to `main`.
+
+Useful commands in that folder: `docker compose logs -f bot` (logs), `docker compose restart bot`
+(restart), `docker compose down` (stop; the database volume stays).
+
+## Brand pictures
+
+All pictures are drawn by code with Pillow, there are no photos in the repo.
+
+- [`bot/branding.py`](bot/branding.py) — colours from the owner's mock-up, line icons, the profile card,
+  the welcome banner, the buy cover, avatars, channel post cards and workout video frames.
+- [`tools/make_assets.py`](tools/make_assets.py) — redraws the static ones into [`bot/assets/`](bot/assets)
+  (`avatar_bot.jpg`, `avatar_channel.jpg`, `welcome.jpg`, `buy.jpg`); they are committed.
+- Font: [Manrope](https://github.com/googlefonts/manrope) (variable, with Cyrillic), SIL Open Font License,
+  see [`bot/assets/fonts/OFL.txt`](bot/assets/fonts/OFL.txt).
+
+Navigation with pictures edits the same message where it can: picture -> picture swaps the photo
+(`editMessageMedia`), picture -> text screen keeps the photo and changes the caption, text -> picture
+sends a new message. Brand pictures are uploaded once, then sent by `file_id`.
+
+## Test channel content
+
+[`tools/seed_channel.py`](tools/seed_channel.py) fills a channel with ~100 test posts through the Bot API,
+with the bot's own token:
+
+- channel avatar and description (it says the channel is a test one);
+- a navigation post with all hashtags (`#комплекс1` … `#комплекс20`, zones, `#техника`, `#питание`…), pinned;
+- 20 "Комплекс N/20" posts: a 12 s vertical placeholder video (brand card with the exercises and a
+  "видео-заглушка для теста" label, H.264 + yuv420p + faststart, ~90 KB) and a caption with the breakdown;
+- ~80 posts: technique, warm-up/cool-down, food for moms, motivation, FAQ, equipment, weekly check-ins,
+  polls and a few brand picture cards.
+
+Content lives in [`seed/complexes.yaml`](seed/complexes.yaml) and [`seed/posts.yaml`](seed/posts.yaml),
+it's placeholder content written for testing. Needs `ffmpeg` and the dev requirements.
+
+```bash
+pip install -r requirements-dev.txt
+python tools/seed_channel.py --dry-run      # build pictures and videos into seed/build/, print the plan
+python tools/seed_channel.py                # BOT_TOKEN and CHANNEL_ID from env or ~/.config/booty-mamy-bot/bot.env
+```
+
+About 3.5 s between posts, `retry_after` is respected. Every sent post goes into `seed/state/<channel id>.json`
+right away, so running it again only sends what's missing. The bot needs "post messages", "pin messages"
+and "change channel info" rights in that channel.
 
 ## Admin commands
 
@@ -148,11 +225,18 @@ What's covered:
   broadcast with confirmation; owner's texts compared word for word.
 - `tests/test_stripe_webhook.py` — good/bad signature, redelivery, async payments, expired session.
 - `tests/test_stripe_checkout.py` — the exact Checkout Session request (CZK, amount, metadata, idempotency key).
+- `tests/test_test_payments.py` — test mode: order on the server, one payment per order even on a double tap,
+  referral price 891, someone else's order, no test button in `stars`/`stripe`, the warning in the log.
+- `tests/test_branding.py` — the profile card for both statuses (size, active/inactive differ), committed assets, font license.
+  The flow tests also check the photo screens, editing in place and the fallback to the text profile.
+- `tests/test_profile_setup.py` — bot name/descriptions set once, commands, avatar upload.
+- `tests/test_seed_content.py` — channel posts fit Telegram limits, valid HTML, every hashtag is in the navigation post.
 
 ### Manual test before launch
 
 1. Use a test bot token and a test channel. For Stripe use `sk_test_…` keys and the test card `4242 4242 4242 4242`.
    For Stars use a bot in the Telegram test environment (see [Bot Payments for Digital Goods](https://core.telegram.org/bots/payments-stars)).
+   Or simply run with `PAYMENT_PROVIDER=test` and use the **💳 Оплатить (тест)** button.
 2. `/start` → **Купить курс** → **Перейти к оплате** → pay → the bot sends "🥳 Доступ… оформлен" with the channel button.
 3. Tap the channel button → "Request to join" → the bot approves it within seconds.
 4. Send the same channel link to another account → its join request gets declined.
