@@ -127,3 +127,24 @@ async def test_wrong_amount_is_not_applied(stripe_bot):
     checkout = await _order(h, 905)
     await post_event(h, session_completed(checkout["order_id"], 905, 100, "cs_test_6"))
     assert not (await h.db.get_user(905)).access.is_active(h.clock())
+
+
+async def test_privacy_policy_is_404_until_the_controller_is_set(stripe_bot):
+    async with TestClient(TestServer(build_webhook_app(stripe_bot.services, PATH))) as client:
+        resp = await client.get("/privacy")
+    assert resp.status == 404
+
+
+async def test_privacy_policy_page_is_filled_from_settings(stripe_bot):
+    s = stripe_bot.services.settings
+    s.privacy_controller_name = "Jana <Testová>"
+    s.privacy_controller_id = "12345678"
+    s.privacy_controller_address = "Testovací 1, Praha"
+    s.privacy_controller_email = "jana@example.com"
+    async with TestClient(TestServer(build_webhook_app(stripe_bot.services, PATH))) as client:
+        resp = await client.get("/privacy")
+        page = await resp.text()
+    assert resp.status == 200 and resp.content_type == "text/html"
+    assert "Jana &lt;Testová&gt;" in page and "IČO 12345678" in page and "mailto:jana@example.com" in page
+    assert "https://t.me/support_test" in page
+    assert "{controller_" not in page and "{support}" not in page

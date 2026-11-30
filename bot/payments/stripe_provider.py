@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import html
 import json
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import stripe
@@ -113,9 +115,34 @@ async def health_view(_: web.Request) -> web.Response:
     return web.Response(text="ok")
 
 
+PRIVACY_PAGE = Path(__file__).resolve().parent.parent / "assets" / "privacy.html"
+
+
+async def privacy_view(request: web.Request) -> web.Response:
+    # The privacy policy lives on the same HTTPS domain as the webhook, so there's nothing else to host.
+    # The owner's details come from .env (they never go to git). Without them there's no page at all,
+    # better a 404 than a policy with blanks in it.
+    s = request.app[SERVICES_KEY].settings
+    values = {
+        "controller_name": s.privacy_controller_name,
+        "controller_id": s.privacy_controller_id,
+        "controller_address": s.privacy_controller_address,
+        "controller_email": s.privacy_controller_email,
+    }
+    if not all(values.values()):
+        raise web.HTTPNotFound(text="privacy policy is not configured")
+    values["support"] = s.support_username
+    page = PRIVACY_PAGE.read_text(encoding="utf-8")
+    for key, value in values.items():
+        # Plain replace, not .format(): the page has CSS braces
+        page = page.replace("{" + key + "}", html.escape(value))
+    return web.Response(text=page, content_type="text/html", charset="utf-8")
+
+
 def build_webhook_app(services: "Services", path: str) -> web.Application:
     app = web.Application()
     app[SERVICES_KEY] = services
     app.router.add_post(path, webhook_view)
     app.router.add_get("/health", health_view)
+    app.router.add_get("/privacy", privacy_view)
     return app
