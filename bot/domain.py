@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 UTC = timezone.utc
@@ -36,8 +36,8 @@ def extend_access(current: Access, now: datetime, days: int) -> Access:
 
 
 def end_of_local_day(day: date, tz: ZoneInfo) -> datetime:
-    """Used by /setend: access until the end of that day in the owner's timezone."""
-    return datetime.combine(day + timedelta(days=1), datetime.min.time(), tzinfo=tz).astimezone(UTC)
+    """Used by /setend: access until 23:59:59 of that day in the owner's timezone."""
+    return datetime.combine(day, time(23, 59, 59), tzinfo=tz).astimezone(UTC)
 
 
 def local_date(moment: datetime, tz: ZoneInfo) -> date:
